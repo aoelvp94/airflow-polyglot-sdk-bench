@@ -173,7 +173,7 @@ def _build_ref(hook: PostgresHook, source_table: str, batch_id: str) -> dict:
 
 @task(trigger_rule="none_failed_min_one_success")
 def validate(cfg: dict, params: dict, ti=None) -> dict:
-    """Compare language mart to the SQL/dbt reference; fail on any mismatch."""
+    """Compare language mart to the SQL reference (same SQL the dbt transform_bench models define; dbt itself is not run); fail on any mismatch."""
     lang = params["lang"]
     result = ti.xcom_pull(task_ids=f"transform_{lang}")
     if result is None:

@@ -46,7 +46,10 @@ def main(path: str) -> None:
         "Note: `postgres` is SQL in the warehouse for the same keep-filter + "
         "aggregate the dbt models define (wall clock of the SQL). It is a "
         "reference point, not an SDK language. SDK handlers stream COPY rows "
-        "and fuse read into the transform phase.\n"
+        "and fuse read into the transform phase. The postgres `transform` column is "
+        "one timed pass (truncate + filtered aggregate insert + commit), so compare "
+        "it with the SDK `handler` column (transform + write), not with `transform` "
+        "alone. Postgres CPU and peak RSS are n/a: only the client process is measured.\n"
     )
 
     tables = sorted({t for t, _ in groups}, key=lambda t: (len(t), t))
@@ -62,6 +65,9 @@ def main(path: str) -> None:
             if not g:
                 continue
             ing = [r.get("transform") or r["ingest"] for r in g]
+            # postgres runs SQL in the server; the client process CPU/RSS say nothing about it.
+            cpu = "n/a" if lang == "postgres" else fmt([i["cpu_handler_s"] for i in ing])
+            rss = "n/a" if lang == "postgres" else fmt([i["peak_rss_mb"] for i in ing], 0)
             print(
                 f"| {lang} | {len(g)} "
                 f"| {fmt([r['ingest_queued_to_end_s'] for r in g])} "
@@ -70,8 +76,8 @@ def main(path: str) -> None:
                 f"| {fmt([i.get('write_elapsed_s') for i in ing])} "
                 f"| {fmt([i.get('transform_rows_per_s') for i in ing], 0)} "
                 f"| {fmt([i.get('rows_dropped') for i in ing], 0)} "
-                f"| {fmt([i['cpu_handler_s'] for i in ing])} "
-                f"| {fmt([i['peak_rss_mb'] for i in ing], 0)} |"
+                f"| {cpu} "
+                f"| {rss} |"
             )
         print()
 

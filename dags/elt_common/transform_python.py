@@ -162,6 +162,11 @@ def transform_postgres_sql(cfg: dict, conn_info: dict) -> dict:
     """
     Postgres SQL reference: the same keep-filter + aggregate as the dbt models,
     executed as SQL in the warehouse. Not a fair SDK comparison — language='postgres'.
+
+    The timed work is one pass over the source: TRUNCATE the mart, then a single
+    INSERT ... SELECT that filters and aggregates. rows_in and rows_dropped are
+    counted before the timer starts, and the mart totals are read after it stops,
+    so the timed statement matches the handlers' transform + write.
     """
     m = Metrics()
     batch_id = cfg["batch_id"]
@@ -170,6 +175,14 @@ def transform_postgres_sql(cfg: dict, conn_info: dict) -> dict:
 
     schema_src, table_src = source.split(".", 1)
     schema_dst, table_dst = target.split(".", 1)
+
+    keep = """(
+        status IN ('placed','paid','shipped','delivered','returned','cancelled')
+        AND amount > 0
+        AND upper(trim(currency::text)) ~ '^[A-Z]{3}$'
+        AND country IS NOT NULL
+        AND country <> ''
+    )"""
 
     insert_sql = f"""
     INSERT INTO {schema_dst}.{table_dst}
@@ -183,40 +196,34 @@ def transform_postgres_sql(cfg: dict, conn_info: dict) -> dict:
         count(*)::bigint,
         sum(amount)::numeric(14, 2)
     FROM {schema_src}.{table_src}
-    WHERE status IN ('placed','paid','shipped','delivered','returned','cancelled')
-      AND amount > 0
-      AND upper(trim(currency::text)) ~ '^[A-Z]{{3}}$'
-      AND country IS NOT NULL
-      AND country <> ''
+    WHERE {keep}
     GROUP BY 1, 2, 3, 4, 5
     """
 
     with psycopg.connect(**conn_info) as conn:
         with conn.cursor() as cur:
-            t0 = time.perf_counter()
-            cur.execute(f"SELECT count(*) FROM {schema_src}.{table_src}")
-            rows_in = cur.fetchone()[0]
+            # Outside the timer: source totals, in one scan.
             cur.execute(
                 f"""
-                SELECT count(*) FROM {schema_src}.{table_src}
-                WHERE NOT (
-                    status IN ('placed','paid','shipped','delivered','returned','cancelled')
-                    AND amount > 0
-                    AND upper(trim(currency::text)) ~ '^[A-Z]{{3}}$'
-                    AND country IS NOT NULL
-                    AND country <> ''
-                )
+                SELECT count(*)::bigint,
+                       count(*) FILTER (WHERE NOT {keep})::bigint
+                FROM {schema_src}.{table_src}
                 """
             )
-            rows_dropped = cur.fetchone()[0]
+            rows_in, rows_dropped = cur.fetchone()
+
+            # Timed: truncate + one filtered aggregate insert + commit.
+            t0 = time.perf_counter()
             cur.execute(f"TRUNCATE {schema_dst}.{table_dst}")
             cur.execute(insert_sql, (batch_id,))
+            conn.commit()
+            sql_s = time.perf_counter() - t0
+
+            # Outside the timer: mart totals.
             cur.execute(
                 f"SELECT count(*), coalesce(sum(order_count),0) FROM {schema_dst}.{table_dst}"
             )
             mart_rows, rows_kept = cur.fetchone()
-            conn.commit()
-            sql_s = time.perf_counter() - t0
 
     out = m.finish(int(rows_kept), 0)
     out.update(
