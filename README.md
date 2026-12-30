@@ -220,3 +220,7 @@ Found while building this (verified in this repo):
 - **JavaCoordinator puts every JAR in the bundle on the classpath.** Dependency JARs ship
   unshaded, so the SDK JAR keeps its `Airflow-Supervisor-Schema-Version` manifest entry.
   `main_class` is set explicitly in the coordinator kwargs.
+
+## License
+
+Licensed under the [Apache License 2.0](LICENSE).
