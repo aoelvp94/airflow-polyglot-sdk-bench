@@ -1,19 +1,19 @@
 """
-Transform benchmark: one language (or the dbt/Postgres SQL reference) per run.
+Transform benchmark: one language (or the Postgres SQL reference) per run.
 
     plan_bench_batch ─┐
     choose_language ──┼─> noop_<lang> ─> transform_<lang>(cfg) ─> validate ─> record ─> cleanup
                       └─ (other languages skipped)
 
-Each language reads ``src.orders_{1m,10m}_xform`` (clean seed + 1000 deterministic
-invalid rows), parses/types/cleans/filters in-process with integer-cent
-arithmetic, and writes ``analytics.bench_mart_<lang>`` at the
+Each language streams ``src.orders_{1m,10m}_xform`` (clean seed + 1000
+deterministic invalid rows), parses/types/cleans/filters in-process with
+integer-cent arithmetic, and writes ``analytics.bench_mart_<lang>`` at the
 ``fct_orders_daily`` grain. ``validate`` rebuilds ``analytics.bench_mart_ref``
-with the same SQL the dbt transform_bench models use, then checks that the
+with the same SQL the dbt transform_bench models define, then checks that the
 language mart matches the reference exactly (row set + dropped-row count).
 
-``lang=dbt`` runs the SQL in Postgres instead of a language handler — timed and
-recorded, but labeled as a different kind of execution (not a fair SDK compare).
+``lang=postgres`` runs that SQL in the warehouse (not ``dbt run``) — timed and
+recorded as a different kind of execution, not a fair SDK compare.
 
 Schedule: none. Triggered by ``just bench-transform``. ``max_active_runs=1``.
 """
@@ -33,7 +33,7 @@ from elt_common import (
 )
 from elt_common.ingest_python import conn_info_from_airflow
 from elt_common.metrics import Metrics
-from elt_common.transform_python import transform, transform_dbt_sql
+from elt_common.transform_python import transform, transform_postgres_sql
 
 # Ensure mart tables exist even on volumes created before this schema addition.
 _ENSURE_MART_SQL = """
@@ -46,12 +46,12 @@ CREATE TABLE IF NOT EXISTS analytics.bench_mart_template (
     order_count bigint         NOT NULL,
     revenue     numeric(14, 2) NOT NULL
 );
-CREATE TABLE IF NOT EXISTS analytics.bench_mart_python (LIKE analytics.bench_mart_template);
-CREATE TABLE IF NOT EXISTS analytics.bench_mart_go     (LIKE analytics.bench_mart_template);
-CREATE TABLE IF NOT EXISTS analytics.bench_mart_java   (LIKE analytics.bench_mart_template);
-CREATE TABLE IF NOT EXISTS analytics.bench_mart_ts     (LIKE analytics.bench_mart_template);
-CREATE TABLE IF NOT EXISTS analytics.bench_mart_dbt    (LIKE analytics.bench_mart_template);
-CREATE TABLE IF NOT EXISTS analytics.bench_mart_ref    (LIKE analytics.bench_mart_template);
+CREATE TABLE IF NOT EXISTS analytics.bench_mart_python   (LIKE analytics.bench_mart_template);
+CREATE TABLE IF NOT EXISTS analytics.bench_mart_go       (LIKE analytics.bench_mart_template);
+CREATE TABLE IF NOT EXISTS analytics.bench_mart_java     (LIKE analytics.bench_mart_template);
+CREATE TABLE IF NOT EXISTS analytics.bench_mart_ts       (LIKE analytics.bench_mart_template);
+CREATE TABLE IF NOT EXISTS analytics.bench_mart_postgres (LIKE analytics.bench_mart_template);
+CREATE TABLE IF NOT EXISTS analytics.bench_mart_ref      (LIKE analytics.bench_mart_template);
 """
 
 
@@ -81,9 +81,9 @@ def noop_python() -> dict:
 
 
 @task
-def noop_dbt() -> dict:
-    # dbt/SQL path still records a noop so the harness shape stays uniform.
-    return {**Metrics().finish(0, 0), "language": "dbt", "note": "postgres_sql_reference"}
+def noop_postgres() -> dict:
+    # Postgres SQL path still records a noop so the harness shape stays uniform.
+    return {**Metrics().finish(0, 0), "language": "postgres", "note": "postgres_sql_reference"}
 
 
 @task.stub(queue=STUB_QUEUES["go"])
@@ -104,8 +104,8 @@ def transform_python(cfg: dict) -> dict:
 
 
 @task
-def transform_dbt(cfg: dict) -> dict:
-    return transform_dbt_sql(cfg, conn_info_from_airflow(cfg["conn_id"]))
+def transform_postgres(cfg: dict) -> dict:
+    return transform_postgres_sql(cfg, conn_info_from_airflow(cfg["conn_id"]))
 
 
 @task.stub(queue=STUB_QUEUES["go"])
@@ -182,10 +182,8 @@ def validate(cfg: dict, params: dict, ti=None) -> dict:
     hook = PostgresHook(postgres_conn_id=cfg["conn_id"])
     ref = _build_ref(hook, cfg["source_table"], cfg["batch_id"])
 
-    # For lang=dbt the target IS a SQL write; still compare to bench_mart_ref.
+    # For lang=postgres the target IS a SQL write; still compare to bench_mart_ref.
     target = cfg["target_table"]
-    # Align batch_id on the language side for set comparison when lang=dbt
-    # already wrote with the same batch_id.
     only_lang = hook.get_first(
         f"""
         SELECT count(*) FROM (
@@ -281,14 +279,14 @@ def transform_bench():
         "go": noop_go(),
         "java": noop_java(),
         "ts": noop_ts(),
-        "dbt": noop_dbt(),
+        "postgres": noop_postgres(),
     }
     transforms = {
         "python": transform_python(cfg),
         "go": transform_go(cfg),
         "java": transform_java(cfg),
         "ts": transform_ts(cfg),
-        "dbt": transform_dbt(cfg),
+        "postgres": transform_postgres(cfg),
     }
     validated = validate(cfg)
     recorded = record()

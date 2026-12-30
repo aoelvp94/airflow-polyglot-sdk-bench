@@ -300,20 +300,21 @@ async function noop() {
   return { ...startMetrics().finish(0, 0), language: "ts" };
 }
 
-// --- transform benchmark: parse/clean/aggregate with integer cents ------------
+// --- transform benchmark: stream parse/clean/aggregate with integer cents ----
 
 const VALID_STATUS = new Set(["placed", "paid", "shipped", "delivered", "returned", "cancelled"]);
-const CURRENCY_RE = /^[A-Z]{3}$/;
-const AMOUNT_RE = /^-?\d+\.\d{2}$/;
-const DATE_PREFIX_RE = /^\d{4}-\d{2}-\d{2}/;
 const PG_NULL = "\\N";
 
 function parseCents(amount: string): number | null {
-  if (!amount || amount === PG_NULL || !AMOUNT_RE.test(amount)) return null;
+  if (!amount || amount === PG_NULL) return null;
   const neg = amount[0] === "-";
-  const digits = amount.replace(".", "").slice(neg ? 1 : 0);
-  if (!/^\d+$/.test(digits)) return null;
-  const v = Number(digits); // integer string → exact for amounts in our range
+  const body = neg ? amount.slice(1) : amount;
+  const dot = body.indexOf(".");
+  if (dot < 0 || body.length - dot - 1 !== 2) return null;
+  const whole = body.slice(0, dot);
+  const frac = body.slice(dot + 1);
+  if (!/^\d+$/.test(whole) || !/^\d+$/.test(frac)) return null;
+  const v = Number(whole) * 100 + Number(frac);
   return neg ? -v : v;
 }
 
@@ -323,26 +324,43 @@ function centsToRevenue(cents: number): string {
   return `${sign}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, "0")}`;
 }
 
+function isYmdPrefix(s: string): boolean {
+  if (s.length < 10 || s[4] !== "-" || s[7] !== "-") return false;
+  for (const i of [0, 1, 2, 3, 5, 6, 8, 9]) {
+    const c = s.charCodeAt(i);
+    if (c < 48 || c > 57) return false;
+  }
+  return true;
+}
+
+function isAlpha(s: string): boolean {
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (!((c >= 65 && c <= 90) || (c >= 97 && c <= 122))) return false;
+  }
+  return true;
+}
+
 /** Keep-filter matching dbt transform_bench/stg_orders_clean. */
 function keepAndKey(line: string): { key: string; cents: number } | null {
   const fields = line.split("\t");
   if (fields.length !== FIELDS_PER_ROW) return null;
   const [orderId, customerId, orderTs, status, amount, currency, country] = fields;
-  if (!/^\d+$/.test(orderId) || Number(orderId) <= 0) return null;
-  if (!/^\d+$/.test(customerId) || Number(customerId) <= 0) return null;
-  if (!DATE_PREFIX_RE.test(orderTs)) return null;
+  if (!/^\d+$/.test(orderId) || orderId === "0") return null;
+  if (!/^\d+$/.test(customerId) || customerId === "0") return null;
+  if (!isYmdPrefix(orderTs)) return null;
   if (!VALID_STATUS.has(status)) return null;
   const cents = parseCents(amount);
   if (cents === null || cents <= 0) return null;
   const cur = currency.trim().toUpperCase();
-  if (!CURRENCY_RE.test(cur)) return null;
+  if (cur.length !== 3 || !isAlpha(cur)) return null;
   if (!country || country === PG_NULL) return null;
   return { key: `${orderTs.slice(0, 10)}\t${country}\t${status}\t${cur}`, cents };
 }
 
 /**
- * COPY source → memory → parse/clean/aggregate (integer cents) → COPY mart.
- * Phases timed separately. Single-threaded; no dataframe libraries.
+ * Stream COPY source → parse/clean/aggregate (integer cents) → COPY mart.
+ * Source rows are not buffered. Single-threaded; no dataframe libraries.
  */
 async function transform({ cfg }: { cfg: BatchConfig }) {
   const m = startMetrics();
@@ -359,7 +377,6 @@ async function transform({ cfg }: { cfg: BatchConfig }) {
   await src.connect();
   await dst.connect();
 
-  let readS = 0;
   let transformS = 0;
   let writeS = 0;
   let rowsIn = 0;
@@ -368,46 +385,45 @@ async function transform({ cfg }: { cfg: BatchConfig }) {
   const agg = new Map<string, { count: number; cents: number }>();
 
   try {
-    // --- read ------------------------------------------------------------
+    // --- stream + aggregate ----------------------------------------------
     const t0 = process.hrtime.bigint();
-    const chunks: Buffer[] = [];
+    let carry: Buffer = Buffer.alloc(0);
     await new Promise<void>((resolve, reject) => {
       const stream = src.query(copyTo(`COPY ${quoteIdent(cfg.source_table)} TO STDOUT`));
-      stream.on("data", (c: Buffer) => chunks.push(c));
+      stream.on("data", (chunk: Buffer) => {
+        bytesIn += chunk.length;
+        const buf = carry.length ? Buffer.concat([carry, chunk]) : chunk;
+        let lineStart = 0;
+        for (let i = 0; i < buf.length; i++) {
+          if (buf[i] !== NL) continue;
+          const line = buf.subarray(lineStart, i).toString("utf8");
+          lineStart = i + 1;
+          rowsIn++;
+          const parsed = keepAndKey(line);
+          if (!parsed) {
+            rowsDropped++;
+            continue;
+          }
+          const cell = agg.get(parsed.key);
+          if (cell) {
+            cell.count++;
+            cell.cents += parsed.cents;
+          } else {
+            agg.set(parsed.key, { count: 1, cents: parsed.cents });
+          }
+        }
+        carry = lineStart < buf.length ? Buffer.from(buf.subarray(lineStart)) : EMPTY;
+      });
       stream.on("error", reject);
-      stream.on("end", () => resolve());
+      stream.on("end", () => {
+        if (carry.length) reject(new Error("truncated row at end of stream"));
+        else resolve();
+      });
     });
-    const raw = Buffer.concat(chunks);
-    bytesIn = raw.length;
-    readS = Number(process.hrtime.bigint() - t0) / 1e9;
-
-    // --- transform -------------------------------------------------------
-    const t1 = process.hrtime.bigint();
-    let start = 0;
-    while (start < raw.length) {
-      let end = start;
-      while (end < raw.length && raw[end] !== NL) end++;
-      if (end >= raw.length) throw new Error("truncated row at end of stream");
-      const line = raw.subarray(start, end).toString("utf8");
-      start = end + 1;
-      rowsIn++;
-      const parsed = keepAndKey(line);
-      if (!parsed) {
-        rowsDropped++;
-        continue;
-      }
-      const cell = agg.get(parsed.key);
-      if (cell) {
-        cell.count++;
-        cell.cents += parsed.cents;
-      } else {
-        agg.set(parsed.key, { count: 1, cents: parsed.cents });
-      }
-    }
-    transformS = Number(process.hrtime.bigint() - t1) / 1e9;
+    transformS = Number(process.hrtime.bigint() - t0) / 1e9;
 
     // --- write -----------------------------------------------------------
-    const t2 = process.hrtime.bigint();
+    const t1 = process.hrtime.bigint();
     await dst.query("BEGIN");
     await dst.query(`TRUNCATE ${quoteIdent(cfg.target_table)}`);
     const keys = [...agg.keys()].sort();
@@ -425,7 +441,7 @@ async function transform({ cfg }: { cfg: BatchConfig }) {
       copyStream.end();
     });
     await dst.query("COMMIT");
-    writeS = Number(process.hrtime.bigint() - t2) / 1e9;
+    writeS = Number(process.hrtime.bigint() - t1) / 1e9;
   } catch (e) {
     await dst.query("ROLLBACK").catch(() => undefined);
     throw e;
@@ -446,9 +462,10 @@ async function transform({ cfg }: { cfg: BatchConfig }) {
     rows_dropped: rowsDropped,
     rows_kept: rowsKept,
     mart_rows: agg.size,
-    read_elapsed_s: round3(readS),
+    read_elapsed_s: null,
     transform_elapsed_s: round3(transformS),
     write_elapsed_s: round3(writeS),
+    stream_mode: "copy_chunk_stream",
   };
   if (transformS > 0 && rowsIn > 0) out.transform_rows_per_s = Math.floor(rowsIn / transformS);
   console.log(

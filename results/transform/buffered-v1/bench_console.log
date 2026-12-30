@@ -1,0 +1,32 @@
+[1/62] orders_1m_xform  python rep=0 (warm-up) state=success transform=10.168s handler=14.585s dropped=1000 ok=True rss=306.457MB
+[2/62] orders_1m_xform  python rep=1 state=success transform=8.64s handler=12.73s dropped=1000 ok=True rss=306.152MB
+[3/62] orders_1m_xform  go     rep=1 state=success transform=3.199s handler=7.071s dropped=1000 ok=True rss=403.984MB
+[4/62] orders_1m_xform  java   rep=1 state=success transform=3.785s handler=9.225s dropped=1000 ok=True rss=746.66MB
+[5/62] orders_1m_xform  ts     rep=1 state=success transform=5.885s handler=8.861s dropped=1000 ok=True rss=335.402MB
+[6/62] orders_1m_xform  dbt    rep=1 state=success transform=11.55s handler=11.607s dropped=1000 ok=True rss=176.199MB
+[7/62] orders_1m_xform  go     rep=2 state=success transform=2.783s handler=5.491s dropped=1000 ok=True rss=403.992MB
+[8/62] orders_1m_xform  java   rep=2 state=success transform=5.11s handler=9.293s dropped=1000 ok=True rss=775.813MB
+[9/62] orders_1m_xform  ts     rep=2 state=success transform=12.827s handler=18.243s dropped=1000 ok=True rss=346.047MB
+[10/62] orders_1m_xform  dbt    rep=2 state=success transform=7.383s handler=7.408s dropped=1000 ok=True rss=176.133MB
+[11/62] orders_1m_xform  python rep=2 state=success transform=12.15s handler=15.635s dropped=1000 ok=True rss=305.836MB
+[12/62] orders_1m_xform  java   rep=3 state=success transform=5.01s handler=11.448s dropped=1000 ok=True rss=783.793MB
+[13/62] orders_1m_xform  ts     rep=3 state=success transform=7.106s handler=10.827s dropped=1000 ok=True rss=325.457MB
+[14/62] orders_1m_xform  dbt    rep=3 state=success transform=8.945s handler=8.975s dropped=1000 ok=True rss=176.195MB
+[15/62] orders_1m_xform  python rep=3 state=success transform=7.745s handler=11.56s dropped=1000 ok=True rss=306.195MB
+[16/62] orders_1m_xform  go     rep=3 state=success transform=3.475s handler=5.737s dropped=1000 ok=True rss=405.906MB
+[17/62] orders_1m_xform  ts     rep=4 state=success transform=6.995s handler=10.724s dropped=1000 ok=True rss=334.879MB
+[18/62] orders_1m_xform  dbt    rep=4 state=success transform=12.194s handler=12.245s dropped=1000 ok=True rss=186.109MB
+[19/62] orders_1m_xform  python rep=4 state=success transform=10.379s handler=13.564s dropped=1000 ok=True rss=294.434MB
+[20/62] orders_1m_xform  go     rep=4 state=success transform=3.003s handler=5.614s dropped=1000 ok=True rss=404.379MB
+[21/62] orders_1m_xform  java   rep=4 state=success transform=5.193s handler=10.751s dropped=1000 ok=True rss=678.449MB
+[22/62] orders_1m_xform  dbt    rep=5 state=success transform=7.896s handler=7.926s dropped=1000 ok=True rss=185.301MB
+[23/62] orders_1m_xform  python rep=5 state=success transform=9.185s handler=12.438s dropped=1000 ok=True rss=306.363MB
+[24/62] orders_1m_xform  go     rep=5 state=success transform=3.535s handler=7.411s dropped=1000 ok=True rss=403.387MB
+[25/62] orders_1m_xform  java   rep=5 state=success transform=6.985s handler=11.93s dropped=1000 ok=True rss=812.039MB
+[26/62] orders_1m_xform  ts     rep=5 state=success transform=7.726s handler=12.076s dropped=1000 ok=True rss=339.797MB
+[27/62] orders_1m_xform  python rep=6 state=success transform=9.685s handler=13.077s dropped=1000 ok=True rss=294.676MB
+[28/62] orders_1m_xform  go     rep=6 state=success transform=2.758s handler=5.565s dropped=1000 ok=True rss=404.945MB
+[29/62] orders_1m_xform  java   rep=6 state=success transform=4.393s handler=9.955s dropped=1000 ok=True rss=726.285MB
+[30/62] orders_1m_xform  ts     rep=6 state=success transform=9.73s handler=12.928s dropped=1000 ok=True rss=338.98MB
+[31/62] orders_1m_xform  dbt    rep=6 state=success transform=9.869s handler=9.902s dropped=1000 ok=True rss=185.266MB
+[32/62] orders_10m_xform python rep=0 (warm-up) state=success transform=101.162s handler=130.541s dropped=1000 ok=True rss=1183.379MB

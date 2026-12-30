@@ -10,8 +10,8 @@ S3_BENCH_BUCKET = "raw"
 LANGUAGES = ("python", "go", "java", "ts")
 SOURCE_TABLES = ("orders_1m", "orders_10m")
 
-# Transform benchmark: four SDK languages plus a Postgres/SQL reference ("dbt").
-TRANSFORM_LANGS = ("python", "go", "java", "ts", "dbt")
+# Transform benchmark: four SDK languages plus a Postgres SQL reference.
+TRANSFORM_LANGS = ("python", "go", "java", "ts", "postgres")
 TRANSFORM_SOURCE_TABLES = ("orders_1m_xform", "orders_10m_xform")
 
 # Language each stub runs on. Values are [sdk] queue_to_coordinator keys.

@@ -11,7 +11,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
-import java.util.regex.Pattern;
 import org.apache.airflow.sdk.Client;
 import org.apache.airflow.sdk.Context;
 import org.apache.airflow.sdk.InputTask;
@@ -22,17 +21,14 @@ import org.postgresql.copy.CopyManager;
 import org.postgresql.copy.CopyOut;
 
 /**
- * Transform benchmark handler: COPY source into memory → parse/clean/aggregate
- * with integer cents → COPY mart. Phases timed separately. Single-threaded;
- * no dataframe libraries. Keep-filter matches dbt transform_bench models.
+ * Transform benchmark: stream COPY source → parse/clean/aggregate (integer cents)
+ * → COPY mart. Single-threaded; no full-buffer of source rows; no dataframe libs.
+ * Keep-filter matches dbt transform_bench models.
  */
 public class TransformTask implements InputTask<TransformTask.Input> {
   private static final int FIELDS_PER_ROW = 8;
   private static final Set<String> VALID_STATUS =
       Set.of("placed", "paid", "shipped", "delivered", "returned", "cancelled");
-  private static final Pattern CURRENCY_RE = Pattern.compile("^[A-Z]{3}$");
-  private static final Pattern AMOUNT_RE = Pattern.compile("^-?\\d+\\.\\d{2}$");
-  private static final Pattern DATE_PREFIX_RE = Pattern.compile("^\\d{4}-\\d{2}-\\d{2}");
   private static final String NULL = "\\N";
 
   public static class Input implements TaskInput {
@@ -58,39 +54,25 @@ public class TransformTask implements InputTask<TransformTask.Input> {
     long rowsIn = 0;
     long rowsDropped = 0;
     long bytesIn = 0;
-    double readS;
     double transformS;
     double writeS;
     Map<String, Cell> agg = new HashMap<>();
 
     try (Connection src = DriverManager.getConnection(url, props);
          Connection dst = DriverManager.getConnection(url, props)) {
-      // --- read ----------------------------------------------------------
+      // --- stream + aggregate: one CopyData row at a time -----------------
       long t0 = System.nanoTime();
       CopyManager srcCopy = src.unwrap(PGConnection.class).getCopyAPI();
       CopyOut out = srcCopy.copyOut("COPY " + IngestTask.quoteIdent(cfg.sourceTable) + " TO STDOUT");
-      // Accumulate all CopyData messages into one buffer.
-      java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream(1 << 20);
       byte[] row;
       while ((row = out.readFromCopy()) != null) {
-        bos.write(row);
-      }
-      byte[] raw = bos.toByteArray();
-      bytesIn = raw.length;
-      readS = (System.nanoTime() - t0) / 1e9;
-
-      // --- transform -----------------------------------------------------
-      long t1 = System.nanoTime();
-      int start = 0;
-      while (start < raw.length) {
-        int end = start;
-        while (end < raw.length && raw[end] != '\n') end++;
-        if (end >= raw.length) {
+        bytesIn += row.length;
+        int len = row.length;
+        if (len == 0 || row[len - 1] != '\n') {
           throw new IllegalStateException("truncated row at end of stream");
         }
-        String line = new String(raw, start, end - start, StandardCharsets.UTF_8);
-        start = end + 1;
         rowsIn++;
+        String line = new String(row, 0, len - 1, StandardCharsets.UTF_8);
         Object[] parsed = keepAndKey(line);
         if (parsed == null) {
           rowsDropped++;
@@ -106,10 +88,10 @@ public class TransformTask implements InputTask<TransformTask.Input> {
         cell.count++;
         cell.cents += cents;
       }
-      transformS = (System.nanoTime() - t1) / 1e9;
+      transformS = (System.nanoTime() - t0) / 1e9;
 
       // --- write ---------------------------------------------------------
-      long t2 = System.nanoTime();
+      long t1 = System.nanoTime();
       dst.setAutoCommit(false);
       try (Statement st = dst.createStatement()) {
         st.execute("TRUNCATE " + IngestTask.quoteIdent(cfg.targetTable));
@@ -118,7 +100,7 @@ public class TransformTask implements InputTask<TransformTask.Input> {
       CopyIn in = dstCopy.copyIn("COPY " + IngestTask.quoteIdent(cfg.targetTable) + " FROM STDIN");
       List<String> keys = new ArrayList<>(agg.keySet());
       Collections.sort(keys);
-      StringBuilder sb = new StringBuilder(keys.size() * 64);
+      StringBuilder sb = new StringBuilder(Math.max(64, keys.size() * 48));
       for (String key : keys) {
         Cell cell = agg.get(key);
         sb.append(cfg.batchId).append('\t').append(key).append('\t')
@@ -130,7 +112,7 @@ public class TransformTask implements InputTask<TransformTask.Input> {
       }
       in.endCopy();
       dst.commit();
-      writeS = (System.nanoTime() - t2) / 1e9;
+      writeS = (System.nanoTime() - t1) / 1e9;
     }
 
     long rowsKept = rowsIn - rowsDropped;
@@ -144,9 +126,10 @@ public class TransformTask implements InputTask<TransformTask.Input> {
     result.put("rows_dropped", rowsDropped);
     result.put("rows_kept", rowsKept);
     result.put("mart_rows", (long) agg.size());
-    result.put("read_elapsed_s", round3(readS));
+    result.put("read_elapsed_s", null);
     result.put("transform_elapsed_s", round3(transformS));
     result.put("write_elapsed_s", round3(writeS));
+    result.put("stream_mode", "copy_row_stream");
     if (transformS > 0 && rowsIn > 0) {
       result.put("transform_rows_per_s", (long) (rowsIn / transformS));
     }
@@ -170,25 +153,44 @@ public class TransformTask implements InputTask<TransformTask.Input> {
     } catch (NumberFormatException e) {
       return null;
     }
-    if (!DATE_PREFIX_RE.matcher(orderTs).find()) return null;
+    if (!isYmdPrefix(orderTs)) return null;
     if (!VALID_STATUS.contains(status)) return null;
     Long cents = parseCents(amount);
     if (cents == null || cents <= 0) return null;
     String cur = currency.trim().toUpperCase();
-    if (!CURRENCY_RE.matcher(cur).matches()) return null;
+    if (cur.length() != 3 || !isAlpha(cur)) return null;
     if (country.isEmpty() || NULL.equals(country)) return null;
     String key = orderTs.substring(0, 10) + "\t" + country + "\t" + status + "\t" + cur;
     return new Object[] {key, cents};
   }
 
+  static boolean isYmdPrefix(String s) {
+    if (s.length() < 10 || s.charAt(4) != '-' || s.charAt(7) != '-') return false;
+    for (int i : new int[] {0, 1, 2, 3, 5, 6, 8, 9}) {
+      char c = s.charAt(i);
+      if (c < '0' || c > '9') return false;
+    }
+    return true;
+  }
+
+  static boolean isAlpha(String s) {
+    for (int i = 0; i < s.length(); i++) {
+      char c = s.charAt(i);
+      if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z'))) return false;
+    }
+    return true;
+  }
+
   static Long parseCents(String amount) {
     if (amount == null || amount.isEmpty() || NULL.equals(amount)) return null;
-    if (!AMOUNT_RE.matcher(amount).matches()) return null;
     boolean neg = amount.charAt(0) == '-';
-    String digits = amount.replace(".", "");
-    if (neg) digits = digits.substring(1);
+    String body = neg ? amount.substring(1) : amount;
+    int dot = body.indexOf('.');
+    if (dot < 0 || body.length() - dot - 1 != 2) return null;
     try {
-      long v = Long.parseLong(digits);
+      long whole = Long.parseLong(body.substring(0, dot));
+      long frac = Long.parseLong(body.substring(dot + 1));
+      long v = whole * 100 + frac;
       return neg ? -v : v;
     } catch (NumberFormatException e) {
       return null;

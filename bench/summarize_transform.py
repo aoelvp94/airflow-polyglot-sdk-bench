@@ -2,9 +2,10 @@
 """
 Summarize results/transform/bench_raw.jsonl into Markdown tables.
 
-Same shape as summarize.py, plus transform-phase columns (read / transform /
-write) and dropped-row counts. The ``dbt`` language is the Postgres SQL
-reference and is listed separately — not a fair SDK comparison.
+Same shape as summarize.py, plus transform-phase columns (transform / write)
+and dropped-row counts. The ``postgres`` language is SQL in the warehouse
+(same keep-filter as the dbt models) and is listed separately — not a fair
+SDK comparison. Read is fused into transform when streaming.
 """
 
 from __future__ import annotations
@@ -14,7 +15,7 @@ import statistics
 import sys
 from collections import defaultdict
 
-LANG_ORDER = ["python", "go", "java", "ts", "dbt"]
+LANG_ORDER = ["python", "go", "java", "ts", "postgres"]
 
 
 def fmt(vals: list, digits: int = 2, unit: str = "") -> str:
@@ -42,18 +43,20 @@ def main(path: str) -> None:
         f"{len(rows) - len(measured)} warm-up runs excluded.\n"
     )
     print(
-        "Note: `dbt` is Postgres running the same keep-filter + aggregate as SQL "
-        "(wall clock of the SQL). It is a reference point, not an SDK language.\n"
+        "Note: `postgres` is SQL in the warehouse for the same keep-filter + "
+        "aggregate the dbt models define (wall clock of the SQL). It is a "
+        "reference point, not an SDK language. SDK handlers stream COPY rows "
+        "and fuse read into the transform phase.\n"
     )
 
     tables = sorted({t for t, _ in groups}, key=lambda t: (len(t), t))
     for table in tables:
         print(f"### {table}\n")
         print(
-            "| lang | n | task e2e (s) | handler (s) | read (s) | transform (s) | write (s) "
+            "| lang | n | task e2e (s) | handler (s) | transform (s) | write (s) "
             "| rows/s (transform) | dropped | CPU (s) | peak RSS (MB) |"
         )
-        print("|---|---|---|---|---|---|---|---|---|---|---|")
+        print("|---|---|---|---|---|---|---|---|---|---|")
         for lang in LANG_ORDER:
             g = groups.get((table, lang))
             if not g:
@@ -63,7 +66,6 @@ def main(path: str) -> None:
                 f"| {lang} | {len(g)} "
                 f"| {fmt([r['ingest_queued_to_end_s'] for r in g])} "
                 f"| {fmt([i['handler_elapsed_s'] for i in ing])} "
-                f"| {fmt([i.get('read_elapsed_s') for i in ing])} "
                 f"| {fmt([i.get('transform_elapsed_s') for i in ing])} "
                 f"| {fmt([i.get('write_elapsed_s') for i in ing])} "
                 f"| {fmt([i.get('transform_rows_per_s') for i in ing], 0)} "

@@ -1,10 +1,10 @@
 """
 Python baseline of the transform every language implements for transform_bench.
 
-Phases (timed separately):
-  1. read       COPY source TO STDOUT into an in-memory buffer
-  2. transform  parse/type each row, clean, drop invalids, aggregate in integer cents
-  3. write      COPY aggregates into analytics.bench_mart_<lang>
+Phases (timed separately where practical):
+  1. transform  stream COPY source TO STDOUT → parse/type/clean/drop → aggregate
+                (read is fused with transform: rows are not buffered)
+  2. write      COPY aggregates into analytics.bench_mart_<lang>
 
 Keep-filter (same as dbt models/transform_bench/stg_orders_clean.sql):
   - exactly 8 tab-separated fields
@@ -17,12 +17,11 @@ Keep-filter (same as dbt models/transform_bench/stg_orders_clean.sql):
 
 Aggregation grain matches fct_orders_daily: (order_date, country, status, currency)
 → order_count, sum(amount) as revenue (from integer cents, exact).
-No dataframe libraries; stdlib + psycopg only; single-threaded.
+No dataframe libraries; stdlib + psycopg only; single-threaded; streaming.
 """
 
 from __future__ import annotations
 
-import re
 import time
 from collections import defaultdict
 
@@ -33,9 +32,6 @@ from elt_common.metrics import Metrics
 
 FIELDS_PER_ROW = 8
 VALID_STATUS = frozenset({"placed", "paid", "shipped", "delivered", "returned", "cancelled"})
-CURRENCY_RE = re.compile(r"^[A-Z]{3}$")
-AMOUNT_RE = re.compile(r"^-?\d+\.\d{2}$")
-DATE_PREFIX_RE = re.compile(r"^\d{4}-\d{2}-\d{2}")
 NULL = "\\N"
 
 
@@ -44,17 +40,26 @@ def _ident(dotted: str) -> sql.Identifier:
 
 
 def _parse_cents(amount: str) -> int | None:
-    """Parse a numeric(12,2) COPY field into integer cents. No floats."""
+    """Parse a numeric(12,2) COPY field into integer cents. No floats, no regex."""
     if not amount or amount == NULL:
         return None
-    if not AMOUNT_RE.match(amount):
-        return None
     neg = amount[0] == "-"
-    digits = amount[1 if neg else 0 :].replace(".", "")
-    if not digits.isdigit():
+    body = amount[1:] if neg else amount
+    dot = body.find(".")
+    if dot < 0 or len(body) - dot - 1 != 2:
         return None
-    cents = int(digits)
+    whole, frac = body[:dot], body[dot + 1 :]
+    if not whole.isdigit() or not frac.isdigit():
+        return None
+    cents = int(whole) * 100 + int(frac)
     return -cents if neg else cents
+
+
+def _is_ymd_prefix(s: str) -> bool:
+    # YYYY-MM-DD at start; avoids per-row regex.
+    if len(s) < 10 or s[4] != "-" or s[7] != "-":
+        return False
+    return s[0:4].isdigit() and s[5:7].isdigit() and s[8:10].isdigit()
 
 
 def _keep_and_key(fields: list[str]) -> tuple[str, int] | None:
@@ -62,11 +67,11 @@ def _keep_and_key(fields: list[str]) -> tuple[str, int] | None:
     if len(fields) != FIELDS_PER_ROW:
         return None
     order_id, customer_id, order_ts, status, amount, currency, country, _note = fields
-    if not order_id.isdigit() or int(order_id) <= 0:
+    if not order_id.isdigit() or order_id == "0":
         return None
-    if not customer_id.isdigit() or int(customer_id) <= 0:
+    if not customer_id.isdigit() or customer_id == "0":
         return None
-    if not DATE_PREFIX_RE.match(order_ts):
+    if not _is_ymd_prefix(order_ts):
         return None
     if status not in VALID_STATUS:
         return None
@@ -74,66 +79,53 @@ def _keep_and_key(fields: list[str]) -> tuple[str, int] | None:
     if cents is None or cents <= 0:
         return None
     cur = currency.strip().upper()
-    if not CURRENCY_RE.match(cur):
+    if len(cur) != 3 or not cur.isalpha():
         return None
     if not country or country == NULL:
         return None
-    order_date = order_ts[:10]
-    return f"{order_date}\t{country}\t{status}\t{cur}", cents
+    return f"{order_ts[:10]}\t{country}\t{status}\t{cur}", cents
 
 
 def transform(cfg: dict, conn_info: dict) -> dict:
     m = Metrics()
     batch_id = cfg["batch_id"]
-    # Language is implied by the target table suffix (bench_mart_<lang>).
     lang = cfg["target_table"].rsplit("_", 1)[-1]
 
     with psycopg.connect(**conn_info) as src, psycopg.connect(**conn_info) as dst:
         with src.cursor() as scur, dst.cursor() as dcur:
-            # --- read -------------------------------------------------------
+            # --- stream + aggregate (read fused with transform) ------------
             t0 = time.perf_counter()
-            buf = bytearray()
-            copy_out = sql.SQL("COPY {} TO STDOUT").format(_ident(cfg["source_table"]))
-            with scur.copy(copy_out) as cout:
-                for row in cout:
-                    buf += row
-            bytes_in = len(buf)
-            read_s = time.perf_counter() - t0
-
-            # --- transform --------------------------------------------------
-            t1 = time.perf_counter()
-            # key -> [count, cents]
             agg: dict[str, list[int]] = defaultdict(lambda: [0, 0])
             rows_in = 0
             rows_dropped = 0
-            start = 0
-            # bytearray.find is available on 3.12; memoryview.index is not.
-            while start < len(buf):
-                end = buf.find(0x0A, start)
-                if end < 0:
-                    raise ValueError("truncated row at end of stream")
-                line = buf[start:end].decode("utf-8")
-                start = end + 1
-                rows_in += 1
-                parsed = _keep_and_key(line.split("\t"))
-                if parsed is None:
-                    rows_dropped += 1
-                    continue
-                key, cents = parsed
-                cell = agg[key]
-                cell[0] += 1
-                cell[1] += cents
+            bytes_in = 0
+            copy_out = sql.SQL("COPY {} TO STDOUT").format(_ident(cfg["source_table"]))
+            with scur.copy(copy_out) as cout:
+                # psycopg yields one CopyData message per row in text format.
+                for row in cout:
+                    bytes_in += len(row)
+                    if not row or row[-1] != 0x0A:
+                        raise ValueError("truncated row at end of stream")
+                    rows_in += 1
+                    line = bytes(row[:-1]).decode("utf-8")
+                    parsed = _keep_and_key(line.split("\t"))
+                    if parsed is None:
+                        rows_dropped += 1
+                        continue
+                    key, cents = parsed
+                    cell = agg[key]
+                    cell[0] += 1
+                    cell[1] += cents
             rows_kept = rows_in - rows_dropped
-            transform_s = time.perf_counter() - t1
+            transform_s = time.perf_counter() - t0
 
-            # --- write ------------------------------------------------------
-            t2 = time.perf_counter()
+            # --- write mart -------------------------------------------------
+            t1 = time.perf_counter()
             dcur.execute(sql.SQL("TRUNCATE {}").format(_ident(cfg["target_table"])))
             copy_in = sql.SQL("COPY {} FROM STDIN").format(_ident(cfg["target_table"]))
             out = bytearray()
             for key in sorted(agg):
                 count, cents = agg[key]
-                # revenue with exact scale 2 from integer cents
                 sign = "-" if cents < 0 else ""
                 abs_cents = abs(cents)
                 revenue = f"{sign}{abs_cents // 100}.{abs_cents % 100:02d}"
@@ -142,7 +134,7 @@ def transform(cfg: dict, conn_info: dict) -> dict:
                 if out:
                     cin.write(bytes(out))
             dst.commit()
-            write_s = time.perf_counter() - t2
+            write_s = time.perf_counter() - t1
 
     out_metrics = m.finish(rows_kept, bytes_in)
     out_metrics.update(
@@ -155,26 +147,27 @@ def transform(cfg: dict, conn_info: dict) -> dict:
         rows_dropped=rows_dropped,
         rows_kept=rows_kept,
         mart_rows=len(agg),
-        read_elapsed_s=round(read_s, 3),
+        # read is fused into transform when streaming; keep the key for summarize.
+        read_elapsed_s=None,
         transform_elapsed_s=round(transform_s, 3),
         write_elapsed_s=round(write_s, 3),
+        stream_mode="copy_row_stream",
     )
     if transform_s > 0 and rows_in > 0:
         out_metrics["transform_rows_per_s"] = int(rows_in / transform_s)
     return out_metrics
 
 
-def transform_dbt_sql(cfg: dict, conn_info: dict) -> dict:
+def transform_postgres_sql(cfg: dict, conn_info: dict) -> dict:
     """
-    Postgres/dbt-equivalent reference: the same keep-filter + aggregate as SQL.
-    Not a fair language comparison — labeled language='dbt'. Times the SQL wall clock.
+    Postgres SQL reference: the same keep-filter + aggregate as the dbt models,
+    executed as SQL in the warehouse. Not a fair SDK comparison — language='postgres'.
     """
     m = Metrics()
     batch_id = cfg["batch_id"]
-    source = cfg["source_table"]  # e.g. src.orders_1m_xform
-    target = cfg["target_table"]  # analytics.bench_mart_dbt
+    source = cfg["source_table"]
+    target = cfg["target_table"]  # analytics.bench_mart_postgres
 
-    # Identifier pieces must be trusted (cfg is built by our Dag).
     schema_src, table_src = source.split(".", 1)
     schema_dst, table_dst = target.split(".", 1)
 
@@ -216,7 +209,6 @@ def transform_dbt_sql(cfg: dict, conn_info: dict) -> dict:
                 """
             )
             rows_dropped = cur.fetchone()[0]
-            # Separate statements: psycopg rejects multi-command prepared statements.
             cur.execute(f"TRUNCATE {schema_dst}.{table_dst}")
             cur.execute(insert_sql, (batch_id,))
             cur.execute(
@@ -229,7 +221,7 @@ def transform_dbt_sql(cfg: dict, conn_info: dict) -> dict:
     out = m.finish(int(rows_kept), 0)
     out.update(
         batch_id=batch_id,
-        language="dbt",
+        language="postgres",
         source_table=source,
         target_table=target,
         row_count=int(rows_kept),

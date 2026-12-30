@@ -43,9 +43,9 @@ CREATE TABLE IF NOT EXISTS analytics.bench_mart_template (
     revenue     numeric(14, 2) NOT NULL
 );
 
-CREATE TABLE IF NOT EXISTS analytics.bench_mart_python (LIKE analytics.bench_mart_template);
-CREATE TABLE IF NOT EXISTS analytics.bench_mart_go     (LIKE analytics.bench_mart_template);
-CREATE TABLE IF NOT EXISTS analytics.bench_mart_java   (LIKE analytics.bench_mart_template);
-CREATE TABLE IF NOT EXISTS analytics.bench_mart_ts     (LIKE analytics.bench_mart_template);
-CREATE TABLE IF NOT EXISTS analytics.bench_mart_dbt    (LIKE analytics.bench_mart_template);
-CREATE TABLE IF NOT EXISTS analytics.bench_mart_ref    (LIKE analytics.bench_mart_template);
+CREATE TABLE IF NOT EXISTS analytics.bench_mart_python   (LIKE analytics.bench_mart_template);
+CREATE TABLE IF NOT EXISTS analytics.bench_mart_go       (LIKE analytics.bench_mart_template);
+CREATE TABLE IF NOT EXISTS analytics.bench_mart_java     (LIKE analytics.bench_mart_template);
+CREATE TABLE IF NOT EXISTS analytics.bench_mart_ts       (LIKE analytics.bench_mart_template);
+CREATE TABLE IF NOT EXISTS analytics.bench_mart_postgres (LIKE analytics.bench_mart_template);
+CREATE TABLE IF NOT EXISTS analytics.bench_mart_ref      (LIKE analytics.bench_mart_template);

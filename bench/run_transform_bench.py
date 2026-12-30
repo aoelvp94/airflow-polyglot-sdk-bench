@@ -3,12 +3,13 @@
 Drive `transform_bench`: one Dag run per (table, repetition, language).
 
 Same rotation/warm-up pattern as run_bench.py. Languages default to
-python,go,java,ts,dbt — where dbt is the Postgres SQL reference (not a fair
-SDK comparison; recorded with language=dbt / note=postgres_sql_reference).
+python,go,java,ts,postgres — where postgres is SQL in the warehouse for the
+same keep-filter the dbt models define (not a fair SDK comparison;
+recorded with language=postgres / note=postgres_sql_reference).
 
 Usage:
   python3 bench/run_transform_bench.py --repeats 6 \\
-      --langs python,go,java,ts,dbt \\
+      --langs python,go,java,ts,postgres \\
       --tables orders_1m_xform,orders_10m_xform \\
       --out results/transform/bench_raw.jsonl
 """
@@ -70,7 +71,7 @@ def one_run(lang: str, table: str, rep: int, warmup: bool) -> dict:
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--repeats", type=int, default=3)
-    p.add_argument("--langs", default="python,go,java,ts,dbt")
+    p.add_argument("--langs", default="python,go,java,ts,postgres")
     p.add_argument("--tables", default="orders_1m_xform,orders_10m_xform")
     p.add_argument("--out", default="results/transform/bench_raw.jsonl")
     p.add_argument("--no-warmup", action="store_true")

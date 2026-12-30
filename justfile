@@ -5,7 +5,7 @@ REPEATS := env_var_or_default("REPEATS", "3")
 LANGS := env_var_or_default("LANGS", "python,go,java,ts")
 TABLES := env_var_or_default("TABLES", "orders_1m,orders_10m")
 XFORM_TABLES := env_var_or_default("XFORM_TABLES", "orders_1m_xform,orders_10m_xform")
-XFORM_LANGS := env_var_or_default("XFORM_LANGS", "python,go,java,ts,dbt")
+XFORM_LANGS := env_var_or_default("XFORM_LANGS", "python,go,java,ts,postgres")
 AIRFLOW_PORT := env_var_or_default("AIRFLOW_PORT", "18080")
 # Not LANG: that is the shell's locale variable and is almost always already set.
 INGEST_LANG := env_var_or_default("INGEST_LANG", env_var_or_default("INGEST_LANGUAGE", "auto"))
@@ -41,7 +41,7 @@ bench:
     @cat results/bench_summary.md
 
 # Transform benchmark (parse/clean/aggregate to fct_orders_daily grain).
-# XFORM_LANGS may include dbt (Postgres SQL reference — not a fair SDK compare).
+# XFORM_LANGS may include postgres (SQL in the warehouse — not a fair SDK compare).
 bench-transform:
     python3 bench/run_transform_bench.py --repeats {{REPEATS}} --langs {{XFORM_LANGS}} --tables {{XFORM_TABLES}} --out results/transform/bench_raw.jsonl
     python3 bench/summarize_transform.py results/transform/bench_raw.jsonl > results/transform/bench_summary.md

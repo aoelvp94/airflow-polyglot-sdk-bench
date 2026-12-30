@@ -473,14 +473,14 @@ def plot_transform(out: Path, groups: dict[tuple[str, str], list[dict]]) -> None
             headroom=1.14,
         )
 
-        # Annotate dbt/SQL reference median as a dashed horizontal line on transform panel.
-        dbt_g = groups.get((table, "dbt"))
-        if dbt_g:
-            dbt_med = statistics.median(
-                [(r.get("transform") or r["ingest"])["transform_elapsed_s"] for r in dbt_g]
+        # Annotate Postgres SQL reference median as a dashed horizontal line.
+        pg_g = groups.get((table, "postgres"))
+        if pg_g:
+            pg_med = statistics.median(
+                [(r.get("transform") or r["ingest"])["transform_elapsed_s"] for r in pg_g]
             )
             axes[0][col].axhline(
-                dbt_med,
+                pg_med,
                 color="#57606A",
                 linestyle="--",
                 linewidth=1.2,
@@ -490,7 +490,7 @@ def plot_transform(out: Path, groups: dict[tuple[str, str], list[dict]]) -> None
             axes[0][col].text(
                 0.98,
                 0.98,
-                f"dbt/SQL {dbt_med:.2f}s",
+                f"Postgres SQL {pg_med:.2f}s",
                 transform=axes[0][col].transAxes,
                 ha="right",
                 va="top",
