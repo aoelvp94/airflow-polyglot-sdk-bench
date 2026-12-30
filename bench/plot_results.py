@@ -25,7 +25,7 @@ try:
 
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    from matplotlib.patches import Patch
+    from matplotlib import patheffects
 except ImportError as e:  # pragma: no cover
     sys.stderr.write(
         "matplotlib is required to regenerate charts "
@@ -43,6 +43,14 @@ LANG_COLORS = {
     "java": "#E76F00",
     "ts": "#7B2D8E",
 }
+
+# High-contrast error bars: dark stroke with a light underlay so they stay
+# visible on top of saturated bar fills.
+ERR_COLOR = "#0D1117"
+ERR_UNDERLAY = "#FFFFFF"
+ERR_LW = 2.8
+ERR_CAP = 7.0
+DPI = 260
 
 SINKS = [
     ("results/bench_raw.jsonl", "Postgres → Postgres"),
@@ -79,54 +87,91 @@ def series(
     return out
 
 
-def style_axes(ax) -> None:
+def style_axes(ax, *, ticksize: float = 10) -> None:
     ax.set_axisbelow(True)
-    ax.yaxis.grid(True, color="#D0D7DE", linewidth=0.8)
+    ax.yaxis.grid(True, color="#D0D7DE", linewidth=0.9)
     ax.xaxis.grid(False)
     ax.spines["top"].set_visible(False)
     ax.spines["right"].set_visible(False)
     ax.spines["left"].set_color("#8B949E")
     ax.spines["bottom"].set_color("#8B949E")
-    ax.tick_params(colors="#24292F", labelsize=9)
+    ax.tick_params(colors="#24292F", labelsize=ticksize)
     ax.set_ylim(bottom=0)
 
 
-def annotate_bars(
+def draw_errorbars(ax, x, meds, yerr_lo, yerr_hi) -> None:
+    """Draw min–max error bars with a white underlay for contrast on bar fills."""
+    common = dict(
+        fmt="none",
+        capsize=ERR_CAP,
+        zorder=5,
+        solid_capstyle="round",
+    )
+    ax.errorbar(
+        x,
+        meds,
+        yerr=[yerr_lo, yerr_hi],
+        ecolor=ERR_UNDERLAY,
+        elinewidth=ERR_LW + 4.0,
+        capthick=ERR_LW + 4.0,
+        **common,
+    )
+    ax.errorbar(
+        x,
+        meds,
+        yerr=[yerr_lo, yerr_hi],
+        ecolor=ERR_COLOR,
+        elinewidth=ERR_LW,
+        capthick=ERR_LW,
+        **common,
+    )
+
+
+def annotate_above_errorbars(
     ax,
-    bars,
+    xs: list[float],
+    meds: list[float],
+    err_tops: list[float],
     fmt: str,
     *,
-    fontsize: float = 7.5,
+    fontsize: float = 12,
     stagger: bool = False,
 ) -> None:
-    ymax = ax.get_ylim()[1]
-    # Sort left-to-right so stagger follows visual order in clustered groups.
-    ordered = sorted(bars, key=lambda b: b.get_x())
-    for i, bar in enumerate(ordered):
-        h = bar.get_height()
-        if h <= 0:
-            continue
-        # Within each sink cluster of 4 languages, lift even/odd labels apart.
-        lift = ymax * (0.022 if stagger and (i % 4) % 2 else 0.006)
-        ax.text(
-            bar.get_x() + bar.get_width() / 2,
-            h + lift,
-            fmt.format(h),
+    """Place bold value labels clearly above the top of each error bar.
+
+    Uses offset points anchored at the error-bar max so clearance stays correct
+    across DPI and layout changes. A white stroke behind each digit keeps labels
+    readable over grid lines without a bulky bbox that crowds the cap.
+    """
+    # Cap clearance (~8pt) + nearly a full digit height of open air.
+    base_pts = int(fontsize * 1.7) + 8
+    stroke = [patheffects.withStroke(linewidth=4, foreground="#FFFFFF")]
+    for i, (x, med, top) in enumerate(zip(xs, meds, err_tops)):
+        extra = 14 if stagger and i % 2 else 0
+        ax.annotate(
+            fmt.format(med),
+            xy=(x, top),
+            xytext=(0, base_pts + extra),
+            textcoords="offset points",
             ha="center",
             va="bottom",
             fontsize=fontsize,
-            color="#24292F",
-            clip_on=False,
+            fontweight="bold",
+            color="#0D1117",
+            annotation_clip=False,
+            zorder=6,
+            path_effects=stroke,
         )
 
 
 def plot_task_e2e(out: Path, sink_groups: list[tuple[str, dict]]) -> None:
-    fig, axes = plt.subplots(2, 2, figsize=(10.5, 7.2), facecolor="#FFFFFF")
+    # Sized for GitHub README column width (~670–800px) at high DPI.
+    fig, axes = plt.subplots(2, 2, figsize=(9.0, 5.4), facecolor="#FFFFFF", dpi=DPI)
     fig.suptitle(
         "Median task time (queued → end), n=6, Airflow 3.4.1",
-        fontsize=12,
+        fontsize=15,
         fontweight="bold",
-        color="#24292F",
+        color="#0D1117",
         y=0.98,
     )
 
@@ -136,6 +181,7 @@ def plot_task_e2e(out: Path, sink_groups: list[tuple[str, dict]]) -> None:
         (1, 0, sink_groups[1][0], sink_groups[1][1], "orders_1m", "1M rows"),
         (1, 1, sink_groups[1][0], sink_groups[1][1], "orders_10m", "10M rows"),
     ]
+    pending_labels: list[tuple] = []
 
     for row, col, sink_name, groups, table, size_label in panels:
         ax = axes[row][col]
@@ -145,194 +191,170 @@ def plot_task_e2e(out: Path, sink_groups: list[tuple[str, dict]]) -> None:
         meds = [data[l][0] for l in LANG_ORDER]
         yerr_lo = [data[l][0] - data[l][1] for l in LANG_ORDER]
         yerr_hi = [data[l][2] - data[l][0] for l in LANG_ORDER]
+        err_tops = [data[l][2] for l in LANG_ORDER]
         colors = [LANG_COLORS[l] for l in LANG_ORDER]
-        bars = ax.bar(
+        ax.bar(
             x,
             meds,
             color=colors,
-            width=0.72,
+            width=0.58,
+            alpha=0.88,
             edgecolor="#FFFFFF",
-            linewidth=0.5,
+            linewidth=0.8,
             zorder=3,
         )
-        ax.errorbar(
-            x,
-            meds,
-            yerr=[yerr_lo, yerr_hi],
-            fmt="none",
-            ecolor="#57606A",
-            elinewidth=1.2,
-            capsize=4,
-            capthick=1.2,
-            zorder=4,
-        )
+        draw_errorbars(ax, x, meds, yerr_lo, yerr_hi)
         ax.set_xticks(x)
-        ax.set_xticklabels([LANG_LABELS[l] for l in LANG_ORDER])
-        ax.set_title(f"{sink_name} · {size_label}", fontsize=10, color="#24292F", pad=8)
-        ax.set_ylabel("Task e2e (s)", fontsize=9, color="#24292F")
-        # Headroom for value labels and error caps
-        top = max(data[l][2] for l in LANG_ORDER)
-        ax.set_ylim(0, top * 1.22)
-        style_axes(ax)
-        annotate_bars(ax, bars, "{:.2f}")
+        ax.set_xticklabels([LANG_LABELS[l] for l in LANG_ORDER], fontsize=11)
+        ax.set_title(
+            f"{sink_name} · {size_label}",
+            fontsize=12,
+            fontweight="bold",
+            color="#0D1117",
+            pad=4,
+        )
+        ax.set_ylabel("Task e2e (s)", fontsize=11, color="#0D1117")
+        top = max(err_tops)
+        # Headroom for bold labels sitting above error-bar caps.
+        ax.set_ylim(0, top * 1.42)
+        style_axes(ax, ticksize=11)
+        pending_labels.append((ax, x, meds, err_tops, "{:.2f}", 12, False))
 
-    legend = [
-        Patch(facecolor=LANG_COLORS[l], edgecolor="none", label=LANG_LABELS[l])
-        for l in LANG_ORDER
-    ]
-    fig.legend(
-        handles=legend,
-        loc="lower center",
-        ncol=4,
-        frameon=False,
-        fontsize=9,
-        bbox_to_anchor=(0.5, 0.01),
-    )
+    # No legend: x-tick labels already name each language.
     fig.text(
         0.5,
-        0.045,
+        0.015,
         "Error bars show min–max across measured runs (warm-ups excluded).",
         ha="center",
-        fontsize=8,
+        fontsize=11,
         color="#57606A",
     )
-    fig.tight_layout(rect=(0.02, 0.08, 0.98, 0.94))
+    fig.subplots_adjust(left=0.07, right=0.99, top=0.93, bottom=0.07, hspace=0.36, wspace=0.20)
+    for ax, xs, meds, tops, fmt, fs, stagger in pending_labels:
+        annotate_above_errorbars(ax, xs, meds, tops, fmt, fontsize=fs, stagger=stagger)
     out.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(out, dpi=160, facecolor=fig.get_facecolor(), edgecolor="none")
+    fig.savefig(
+        out,
+        dpi=DPI,
+        facecolor=fig.get_facecolor(),
+        edgecolor="none",
+        bbox_inches="tight",
+        pad_inches=0.08,
+    )
     plt.close(fig)
 
 
 def plot_cpu_rss_10m(out: Path, sink_groups: list[tuple[str, dict]]) -> None:
-    fig, axes = plt.subplots(1, 2, figsize=(10.5, 4.6), facecolor="#FFFFFF")
+    fig, axes = plt.subplots(1, 2, figsize=(9.0, 4.4), facecolor="#FFFFFF", dpi=DPI)
     fig.suptitle(
         "CPU time and peak memory at 10M rows (median, n=6)",
-        fontsize=12,
+        fontsize=15,
         fontweight="bold",
-        color="#24292F",
+        color="#0D1117",
         y=0.98,
     )
 
     n_lang = len(LANG_ORDER)
-    bar_w = 0.22
+    bar_w = 0.19
     x0 = list(range(len(sink_groups)))
+    pending_labels: list[tuple] = []
 
-    # Left: CPU in handler
-    ax = axes[0]
-    ax.set_facecolor("#FFFFFF")
-    cpu_tops: list[float] = []
-    cpu_bars: list = []
-    for i, lang in enumerate(LANG_ORDER):
-        offsets = [xi + (i - (n_lang - 1) / 2) * bar_w for xi in x0]
-        meds, los, his = [], [], []
-        for _, groups in sink_groups:
-            data = series(
-                groups,
-                "orders_10m",
-                lambda r: r["ingest"]["cpu_handler_s"],
-            )[lang]
-            meds.append(data[0])
-            los.append(data[0] - data[1])
-            his.append(data[2] - data[0])
-            cpu_tops.append(data[2])
-        bars = ax.bar(
-            offsets,
-            meds,
-            width=bar_w * 0.92,
-            color=LANG_COLORS[lang],
-            edgecolor="#FFFFFF",
-            linewidth=0.4,
-            zorder=3,
-            label=LANG_LABELS[lang],
-        )
-        ax.errorbar(
-            offsets,
-            meds,
-            yerr=[los, his],
-            fmt="none",
-            ecolor="#57606A",
-            elinewidth=1.0,
-            capsize=3,
-            capthick=1.0,
-            zorder=4,
-        )
-        cpu_bars.extend(bars)
-    ax.set_xticks(x0)
-    ax.set_xticklabels([name for name, _ in sink_groups], fontsize=9)
-    ax.set_ylabel("CPU in handler (s)", fontsize=9, color="#24292F")
-    ax.set_title("CPU time", fontsize=10, color="#24292F", pad=8)
-    ax.set_ylim(0, max(cpu_tops) * 1.28)
-    style_axes(ax)
-    annotate_bars(ax, cpu_bars, "{:.2f}", fontsize=7, stagger=True)
+    def plot_clustered(ax, key_fn, ylabel: str, title: str, fmt: str, headroom: float):
+        ax.set_facecolor("#FFFFFF")
+        tops: list[float] = []
+        label_xs: list[float] = []
+        label_meds: list[float] = []
+        label_tops: list[float] = []
+        # Collect left-to-right within each sink for readable stagger.
+        per_sink: list[list[tuple[float, float, float]]] = [
+            [] for _ in sink_groups
+        ]
+        for i, lang in enumerate(LANG_ORDER):
+            offsets = [xi + (i - (n_lang - 1) / 2) * bar_w for xi in x0]
+            meds, los, his = [], [], []
+            for si, (_, groups) in enumerate(sink_groups):
+                data = series(groups, "orders_10m", key_fn)[lang]
+                meds.append(data[0])
+                los.append(data[0] - data[1])
+                his.append(data[2] - data[0])
+                tops.append(data[2])
+                per_sink[si].append((offsets[si], data[0], data[2]))
+            ax.bar(
+                offsets,
+                meds,
+                width=bar_w * 0.82,
+                color=LANG_COLORS[lang],
+                alpha=0.88,
+                edgecolor="#FFFFFF",
+                linewidth=0.6,
+                zorder=3,
+                label=LANG_LABELS[lang],
+            )
+            draw_errorbars(ax, offsets, meds, los, his)
+        for sink_pts in per_sink:
+            for x, med, top in sink_pts:
+                label_xs.append(x)
+                label_meds.append(med)
+                label_tops.append(top)
+        ax.set_xticks(x0)
+        ax.set_xticklabels([name for name, _ in sink_groups], fontsize=11)
+        ax.set_ylabel(ylabel, fontsize=11, color="#0D1117")
+        ax.set_title(title, fontsize=12, fontweight="bold", color="#0D1117", pad=4)
+        ax.set_ylim(0, max(tops) * headroom)
+        style_axes(ax, ticksize=11)
+        pending_labels.append((ax, label_xs, label_meds, label_tops, fmt, 11, True))
 
-    # Right: peak RSS
-    ax = axes[1]
-    ax.set_facecolor("#FFFFFF")
-    rss_tops: list[float] = []
-    rss_bars: list = []
-    for i, lang in enumerate(LANG_ORDER):
-        offsets = [xi + (i - (n_lang - 1) / 2) * bar_w for xi in x0]
-        meds, los, his = [], [], []
-        for _, groups in sink_groups:
-            data = series(
-                groups,
-                "orders_10m",
-                lambda r: r["ingest"]["peak_rss_mb"],
-            )[lang]
-            meds.append(data[0])
-            los.append(data[0] - data[1])
-            his.append(data[2] - data[0])
-            rss_tops.append(data[2])
-        bars = ax.bar(
-            offsets,
-            meds,
-            width=bar_w * 0.92,
-            color=LANG_COLORS[lang],
-            edgecolor="#FFFFFF",
-            linewidth=0.4,
-            zorder=3,
-            label=LANG_LABELS[lang],
-        )
-        ax.errorbar(
-            offsets,
-            meds,
-            yerr=[los, his],
-            fmt="none",
-            ecolor="#57606A",
-            elinewidth=1.0,
-            capsize=3,
-            capthick=1.0,
-            zorder=4,
-        )
-        rss_bars.extend(bars)
-    ax.set_xticks(x0)
-    ax.set_xticklabels([name for name, _ in sink_groups], fontsize=9)
-    ax.set_ylabel("Peak RSS (MB)", fontsize=9, color="#24292F")
-    ax.set_title("Peak memory", fontsize=10, color="#24292F", pad=8)
-    ax.set_ylim(0, max(rss_tops) * 1.32)
-    style_axes(ax)
-    annotate_bars(ax, rss_bars, "{:.0f}", fontsize=7, stagger=True)
+    plot_clustered(
+        axes[0],
+        lambda r: r["ingest"]["cpu_handler_s"],
+        "CPU in handler (s)",
+        "CPU time",
+        "{:.2f}",
+        1.48,
+    )
+    plot_clustered(
+        axes[1],
+        lambda r: r["ingest"]["peak_rss_mb"],
+        "Peak RSS (MB)",
+        "Peak memory",
+        "{:.0f}",
+        1.52,
+    )
 
     handles, labels = axes[0].get_legend_handles_labels()
+    # Legend and footnote in separate vertical bands with a clear gap between them.
     fig.legend(
         handles,
         labels,
-        loc="lower center",
+        loc="upper center",
         ncol=4,
         frameon=False,
-        fontsize=9,
-        bbox_to_anchor=(0.5, 0.01),
+        fontsize=12,
+        bbox_to_anchor=(0.5, 0.16),
+        handlelength=1.3,
+        columnspacing=1.8,
+        borderaxespad=0.0,
     )
     fig.text(
         0.5,
-        0.055,
+        0.025,
         "Error bars show min–max. Warm-ups excluded; same aggregates as bench/summarize.py.",
         ha="center",
-        fontsize=8,
+        fontsize=11,
         color="#57606A",
     )
-    fig.tight_layout(rect=(0.02, 0.12, 0.98, 0.92))
+    fig.subplots_adjust(left=0.08, right=0.99, top=0.91, bottom=0.22, wspace=0.24)
+    for ax, xs, meds, tops, fmt, fs, stagger in pending_labels:
+        annotate_above_errorbars(ax, xs, meds, tops, fmt, fontsize=fs, stagger=stagger)
     out.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(out, dpi=160, facecolor=fig.get_facecolor(), edgecolor="none")
+    fig.savefig(
+        out,
+        dpi=DPI,
+        facecolor=fig.get_facecolor(),
+        edgecolor="none",
+        bbox_inches="tight",
+        pad_inches=0.08,
+    )
     plt.close(fig)
 
 
