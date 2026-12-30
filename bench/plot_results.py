@@ -8,7 +8,7 @@ median with min–max ranges. Host-side only (matplotlib); not used in Docker.
 Outputs (under docs/images/ by default):
   task_e2e_by_sink.png   — median task e2e (s) per language, sink, and size
   cpu_rss_10m.png        — CPU in handler (s) and peak RSS (MB) at 10M rows
-  transform_phase_by_size.png — transform-phase + task e2e for the transform bench
+  transform_phase_by_size.png — handler (transform + write) + task e2e for the transform bench
 """
 
 from __future__ import annotations
@@ -421,18 +421,27 @@ def verify_against_summary(sink_groups: list[tuple[str, dict]]) -> None:
 
 TRANSFORM_LANGS = ["python", "go", "java", "ts"]  # SDK only; postgres plotted apart
 TRANSFORM_PATH = Path("results/transform/bench_raw.jsonl")
+TRANSFORM_LABEL_OFFSET_PT = 4
 
 
-def _bars_with_errors(ax, data: dict[str, tuple[float, float, float]], *, ylabel: str, title: str, fmt: str) -> None:
+def _transform_panel(
+    ax,
+    data: dict[str, tuple[float, float, float]],
+    *,
+    ylabel: str,
+    title: str,
+    fmt: str,
+) -> None:
+    """Bars with min–max error bars; value labels sit just above the upper caps."""
     x = list(range(len(TRANSFORM_LANGS)))
     meds = [data[l][0] for l in TRANSFORM_LANGS]
     yerr_lo = [data[l][0] - data[l][1] for l in TRANSFORM_LANGS]
     yerr_hi = [data[l][2] - data[l][0] for l in TRANSFORM_LANGS]
-    bars = ax.bar(
+    ax.bar(
         x,
         meds,
         color=[LANG_COLORS[l] for l in TRANSFORM_LANGS],
-        width=0.72,
+        width=0.7,
         edgecolor="#FFFFFF",
         linewidth=0.5,
         zorder=3,
@@ -442,58 +451,82 @@ def _bars_with_errors(ax, data: dict[str, tuple[float, float, float]], *, ylabel
         meds,
         yerr=[yerr_lo, yerr_hi],
         fmt="none",
-        ecolor="#57606A",
+        ecolor="#24292F",
         elinewidth=1.2,
-        capsize=4,
+        capsize=3.5,
         capthick=1.2,
-        zorder=4,
+        zorder=5,
     )
     ax.set_xticks(x)
     ax.set_xticklabels([LANG_LABELS[l] for l in TRANSFORM_LANGS])
-    ax.set_title(title, fontsize=10, color="#24292F", pad=8)
+    ax.set_title(title, fontsize=10, color="#24292F", pad=4)
     ax.set_ylabel(ylabel, fontsize=9, color="#24292F")
-    top = max(data[l][2] for l in TRANSFORM_LANGS)
-    ax.set_ylim(0, top * 1.22)
+    ax.set_ylim(0, max(data[l][2] for l in TRANSFORM_LANGS) * 1.2)
     style_axes(ax)
-    annotate_bars(ax, bars, fmt)
+    for xi, lang in zip(x, TRANSFORM_LANGS):
+        ax.annotate(
+            fmt.format(data[lang][0]),
+            xy=(xi, data[lang][2]),
+            xytext=(0, TRANSFORM_LABEL_OFFSET_PT),
+            textcoords="offset points",
+            ha="center",
+            va="bottom",
+            fontsize=9,
+            fontweight="bold",
+            color="#24292F",
+            annotation_clip=False,
+            zorder=6,
+        )
 
 
 def plot_transform(out: Path, groups: dict[tuple[str, str], list[dict]]) -> None:
     """Two rows × two sizes: transform-phase seconds, and task e2e (SDK langs)."""
-    fig, axes = plt.subplots(2, 2, figsize=(10.5, 7.2), facecolor="#FFFFFF")
+    fig, axes = plt.subplots(
+        2, 2, figsize=(10.5, 7.6), layout="constrained", facecolor="#FFFFFF"
+    )
+    fig.get_layout_engine().set(h_pad=0.12, hspace=0.08)
+    # Footnote folded into the title so nothing sits under the panels.
     fig.suptitle(
-        "Transform benchmark: parse/clean/aggregate to fct_orders_daily grain",
-        fontsize=12,
+        "Transform benchmark: parse/clean/aggregate to fct_orders_daily grain\n"
+        "error bars: min–max (warm-ups excluded)  ·  "
+        "dashed line: Postgres SQL reference, transform + write (not an SDK language)",
+        fontsize=10,
         fontweight="bold",
         color="#24292F",
-        y=0.98,
     )
 
+    def n_label(table: str) -> str:
+        counts = {len(groups[(table, l)]) for l in TRANSFORM_LANGS if (table, l) in groups}
+        return f"n={counts.pop()}" if len(counts) == 1 else "n varies"
+
     size_tables = [
-        ("orders_1m_xform", "1M + 1k invalid (n=6)"),
-        ("orders_10m_xform", "10M + 1k invalid (n=3)"),
+        ("orders_1m_xform", "1M + 1k invalid"),
+        ("orders_10m_xform", "10M + 1k invalid"),
     ]
-    for col, (table, label) in enumerate(size_tables):
+    for col, (table, size) in enumerate(size_tables):
+        label = f"{size} ({n_label(table)})"
         xform: dict[str, tuple[float, float, float]] = {}
         e2e: dict[str, tuple[float, float, float]] = {}
         for lang in TRANSFORM_LANGS:
             g = groups.get((table, lang))
             if not g:
                 continue
+            # Handler time = transform + write, the same scope as the timed
+            # Postgres SQL reference (one pass that also writes the mart).
             xform[lang] = median_minmax(
-                [(r.get("transform") or r["ingest"])["transform_elapsed_s"] for r in g]
+                [(r.get("transform") or r["ingest"])["handler_elapsed_s"] for r in g]
             )
             e2e[lang] = median_minmax([r["ingest_queued_to_end_s"] for r in g])
         axes[0][col].set_facecolor("#FFFFFF")
         axes[1][col].set_facecolor("#FFFFFF")
-        _bars_with_errors(
+        _transform_panel(
             axes[0][col],
             xform,
-            ylabel="Transform (s)",
-            title=f"Transform phase · {label}",
+            ylabel="Handler, transform + write (s)",
+            title=f"Handler (transform + write) · {label}",
             fmt="{:.2f}",
         )
-        _bars_with_errors(
+        _transform_panel(
             axes[1][col],
             e2e,
             ylabel="Task e2e (s)",
@@ -503,44 +536,30 @@ def plot_transform(out: Path, groups: dict[tuple[str, str], list[dict]]) -> None
 
         pg_g = groups.get((table, "postgres"))
         if pg_g:
+            # Postgres transform_elapsed_s is the whole timed SQL (truncate +
+            # aggregate insert + commit): transform + write.
             pg_med = statistics.median(
                 [(r.get("transform") or r["ingest"])["transform_elapsed_s"] for r in pg_g]
             )
-            axes[0][col].axhline(
-                pg_med, color="#57606A", linestyle="--", linewidth=1.2, zorder=4
-            )
-            axes[0][col].text(
-                0.98,
-                0.98,
+            ax = axes[0][col]
+            ax.axhline(pg_med, color="#57606A", linestyle="--", linewidth=1.2, zorder=4)
+            # Always just above the line, on the left where the Python bar is
+            # taller than the line; a white backing keeps it readable.
+            above = True
+            ax.annotate(
                 f"Postgres SQL {pg_med:.2f}s",
-                transform=axes[0][col].transAxes,
-                ha="right",
-                va="top",
+                xy=(0.01, pg_med),
+                xycoords=ax.get_yaxis_transform(),
+                xytext=(0, 3 if above else -3),
+                textcoords="offset points",
+                ha="left",
+                va="bottom" if above else "top",
                 fontsize=8,
                 color="#57606A",
+                zorder=6,
+                bbox=dict(facecolor="#FFFFFF", edgecolor="none", alpha=0.85, pad=1.0),
             )
 
-    legend = [
-        Patch(facecolor=LANG_COLORS[l], edgecolor="none", label=LANG_LABELS[l])
-        for l in TRANSFORM_LANGS
-    ]
-    fig.legend(
-        handles=legend,
-        loc="lower center",
-        ncol=4,
-        frameon=False,
-        fontsize=9,
-        bbox_to_anchor=(0.5, 0.01),
-    )
-    fig.text(
-        0.5,
-        0.045,
-        "Error bars: min–max (warm-ups excluded). Dashed line: Postgres SQL reference (not an SDK language).",
-        ha="center",
-        fontsize=8,
-        color="#57606A",
-    )
-    fig.tight_layout(rect=(0.02, 0.08, 0.98, 0.94))
     out.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out, dpi=160, facecolor=fig.get_facecolor(), edgecolor="none")
     plt.close(fig)
