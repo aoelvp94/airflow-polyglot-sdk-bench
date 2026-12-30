@@ -11,28 +11,27 @@ One Airflow 3.4.1 Dag, `orders_elt_pipeline`, that:
 The ingestion language was chosen by measurement on two sinks: Postgres → Postgres and
 Postgres → RustFS (S3). That's 48 measured runs per sink, n=6 per language and size.
 See [BENCHMARK.md](BENCHMARK.md). Short version: Postgres sets the pace of COPY→COPY, so wall
-time is a tie. Go has the lowest startup and memory (15 MB). Java uses the least CPU at 10M
-(2.7 s vs 6.2 s Go and 13.0 s Python), and its 0.35 s JVM startup is then under 3% of the task.
-With RustFS as the sink, gzip dominates and every language is CPU-bound: TypeScript wins at 1M,
-and Go wins the 10M tie on memory (26 MB) and overhead.
+time is a tie. Go has the lowest startup and memory (17 MB). Java uses the least CPU at 10M
+(3.62 s vs 9.37 s Go and 13.28 s Python), and its extra startup is then a small share of the task.
+With RustFS as the sink, gzip dominates and every language is CPU-bound: TypeScript is fastest
+at both 1M and 10M, while Go uses the least memory (30 MB at 10M).
 
 Everything runs locally with docker compose.
 
 ### TL;DR
 
-Median task time (queued → end) over n=6 runs per language and size, Airflow 3.4.0:
+Median task time (queued → end) over n=6 runs per language and size, Airflow 3.4.1:
 
 | sink | size | python | go | java | ts |
 |---|---|---|---|---|---|
-| Postgres → Postgres | 1M | 1.81 s | **1.78 s** | 2.09 s | 1.81 s |
-| Postgres → Postgres | 10M | 13.85 s | 12.95 s | **12.57 s** | 15.46 s |
-| Postgres → RustFS (gzip) | 1M | 4.67 s | 4.42 s | 6.41 s | **3.63 s** |
-| Postgres → RustFS (gzip) | 10M | 46.53 s | **41.98 s** | 43.40 s | 38.29 s |
+| Postgres → Postgres | 1M | 1.96 s | **1.82 s** | 2.46 s | 2.02 s |
+| Postgres → Postgres | 10M | 14.74 s | 14.54 s | **15.08 s** | 14.55 s |
+| Postgres → RustFS (gzip) | 1M | 5.77 s | 5.51 s | 6.34 s | **4.23 s** |
+| Postgres → RustFS (gzip) | 10M | 53.45 s | 52.81 s | 51.66 s | **36.88 s** |
 
 Bold marks the pick per row in [BENCHMARK.md](BENCHMARK.md). On the Postgres sink wall time is
 mostly a tie, so the pick also weighs CPU, memory and startup (Go at 1M, Java at 10M). On the
-RustFS sink gzip dominates, and TypeScript is fastest at both sizes, with Go picked at 10M on
-memory and overhead.
+RustFS sink gzip dominates, and TypeScript is fastest at both sizes.
 
 ## Architecture
 
