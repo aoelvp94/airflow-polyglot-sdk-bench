@@ -33,7 +33,7 @@ bench:
     python3 bench/summarize.py results/bench_raw.jsonl > results/bench_summary.md
     @cat results/bench_summary.md
 
-# Same benchmark with the MinIO sink (Postgres -> gzip -> S3 multipart)
+# Same benchmark with the RustFS sink (Postgres -> gzip -> S3 multipart)
 bench-s3:
     python3 bench/run_bench.py --dag ingest_bench_s3 --repeats {{REPEATS}} --langs {{LANGS}} --tables {{TABLES}} --out results/s3/bench_raw.jsonl
     python3 bench/summarize.py results/s3/bench_raw.jsonl > results/s3/bench_summary.md

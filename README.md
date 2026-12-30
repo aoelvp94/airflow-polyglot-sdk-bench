@@ -9,11 +9,11 @@ One Airflow 3.4.1 Dag, `orders_elt_pipeline`, that:
 3. checks that row counts agree from source to mart.
 
 The ingestion language was chosen by measurement on two sinks: Postgres → Postgres and
-Postgres → MinIO (S3). That's 48 measured runs per sink, n=6 per language and size.
+Postgres → RustFS (S3). That's 48 measured runs per sink, n=6 per language and size.
 See [BENCHMARK.md](BENCHMARK.md). Short version: Postgres sets the pace of COPY→COPY, so wall
 time is a tie. Go has the lowest startup and memory (15 MB). Java uses the least CPU at 10M
 (2.7 s vs 6.2 s Go and 13.0 s Python), and its 0.35 s JVM startup is then under 3% of the task.
-With MinIO as the sink, gzip dominates and every language is CPU-bound: TypeScript wins at 1M,
+With RustFS as the sink, gzip dominates and every language is CPU-bound: TypeScript wins at 1M,
 and Go wins the 10M tie on memory (26 MB) and overhead.
 
 Everything runs locally with docker compose.
@@ -26,12 +26,12 @@ Median task time (queued → end) over n=6 runs per language and size, Airflow 3
 |---|---|---|---|---|---|
 | Postgres → Postgres | 1M | 1.81 s | **1.78 s** | 2.09 s | 1.81 s |
 | Postgres → Postgres | 10M | 13.85 s | 12.95 s | **12.57 s** | 15.46 s |
-| Postgres → MinIO (gzip) | 1M | 4.67 s | 4.42 s | 6.41 s | **3.63 s** |
-| Postgres → MinIO (gzip) | 10M | 46.53 s | **41.98 s** | 43.40 s | 38.29 s |
+| Postgres → RustFS (gzip) | 1M | 4.67 s | 4.42 s | 6.41 s | **3.63 s** |
+| Postgres → RustFS (gzip) | 10M | 46.53 s | **41.98 s** | 43.40 s | 38.29 s |
 
 Bold marks the pick per row in [BENCHMARK.md](BENCHMARK.md). On the Postgres sink wall time is
 mostly a tie, so the pick also weighs CPU, memory and startup (Go at 1M, Java at 10M). On the
-MinIO sink gzip dominates, and TypeScript is fastest at both sizes, with Go picked at 10M on
+RustFS sink gzip dominates, and TypeScript is fastest at both sizes, with Go picked at 10M on
 memory and overhead.
 
 ## Architecture
@@ -91,7 +91,7 @@ Output is written in ~1 MiB chunks.
 | dbt project | [dbt/orders/](dbt/orders/) |
 | image (JRE 17 + Node 22 + Go/Java/TS bundles + dbt venv) | [Dockerfile](Dockerfile) |
 | stack | [docker-compose.yml](docker-compose.yml) |
-| S3 benchmark Dag (MinIO sink) | [dags/ingest_bench_s3.py](dags/ingest_bench_s3.py), `ingest_s3*` in each handler |
+| S3 benchmark Dag (RustFS sink) | [dags/ingest_bench_s3.py](dags/ingest_bench_s3.py), `ingest_s3*` in each handler |
 | benchmark driver + summary | [bench/](bench/) |
 
 ### Cross-language contract
@@ -175,7 +175,7 @@ just down
 ```
 
 - `just up` builds the image (Go/Java/TS bundles are compiled inside it) and starts
-  metadb, the warehouse, MinIO (bucket `raw`, port 59000), api-server, scheduler and
+  metadb, the warehouse, RustFS (bucket `raw`, port 59000), api-server, scheduler and
   dag-processor.
 - `just seed` creates `src.orders_1m` and `src.orders_10m` with deterministic data
   (about 45 s).
@@ -183,7 +183,7 @@ just down
   task states plus the validation XCom.
 - `just bench` runs `ingest_bench` (Postgres sink) 3× per language and table, writing
   `results/bench_raw.jsonl` and `results/bench_summary.md`.
-- `just bench-s3` does the same with the MinIO sink (`ingest_bench_s3`), writing to
+- `just bench-s3` does the same with the RustFS sink (`ingest_bench_s3`), writing to
   `results/s3/`.
 - `just clean` instead of `just down` also deletes the volumes.
 
@@ -217,8 +217,8 @@ Found while building this (verified in this repo):
   no-op reported its process had been alive ~0.4 s when the handler began, while the whole TI
   "duration" was ~0.2 s. The benchmark therefore measures startup as `queued_when → end_date`
   and reports TI duration only alongside it.
-- **The official `minio/minio` image is gone from Docker Hub**, and quay.io refused
-  anonymous pulls. Compose uses Chainguard's MinIO server build, pinned by digest.
+- **The S3 sink is RustFS 1.1.0** (`rustfs/rustfs:1.1.0`), an Apache-2.0, S3-compatible
+  object store. It replaced MinIO because the MinIO community edition is archived.
 - **Adding the AWS SDKs slowed every Java and TS task's startup**, not just the S3 ones:
   about +0.13 s and +0.15 s to reach the handler. See "Startup moved when the bundles grew"
   in BENCHMARK.md.

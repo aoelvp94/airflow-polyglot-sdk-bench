@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Drive `ingest_bench` (Postgres sink) or `ingest_bench_s3` (MinIO sink, --dag):
+Drive `ingest_bench` (Postgres sink) or `ingest_bench_s3` (RustFS sink, --dag):
 one Dag run per (table, repetition, language).
 
 For each source table:
@@ -63,7 +63,7 @@ def one_run(dag_id: str, ingest_prefix: str, lang: str, table: str, rep: int, wa
 
 def main() -> None:
     p = argparse.ArgumentParser()
-    p.add_argument("--dag", default="ingest_bench", help="ingest_bench (Postgres sink) or ingest_bench_s3 (MinIO sink)")
+    p.add_argument("--dag", default="ingest_bench", help="ingest_bench (Postgres sink) or ingest_bench_s3 (RustFS sink)")
     p.add_argument("--repeats", type=int, default=3)
     p.add_argument("--langs", default="python,go,java,ts")
     p.add_argument("--tables", default="orders_1m,orders_10m")

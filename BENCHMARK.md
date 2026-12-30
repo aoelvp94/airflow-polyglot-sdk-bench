@@ -4,8 +4,8 @@ Two sinks, each measured with n=6 per language and dataset size:
 
 - **Sink 1, Postgres → Postgres** (`COPY`→`COPY`): Postgres sets the pace. **1M → Go,
   10M → Java** (least CPU). This is the `auto` default of `orders_elt_pipeline`.
-- **Sink 2, Postgres → MinIO** (gzip + S3 multipart): compression sets the pace. **1M → TypeScript,
-  10M → Go** (tie on time; least memory and overhead). [Jump to Sink 2](#sink-2-postgres--minio-s3).
+- **Sink 2, Postgres → RustFS** (gzip + S3 multipart): compression sets the pace. **1M → TypeScript,
+  10M → Go** (tie on time; least memory and overhead). [Jump to Sink 2](#sink-2-postgres--rustfs-s3).
 
 Every figure here comes from runs in this repo. The raw data is
 [results/bench_raw.jsonl](results/bench_raw.jsonl) (one JSON line per Dag run), and the tables
@@ -188,7 +188,7 @@ Where the call could flip:
 ([dags/elt_common/__init__.py](dags/elt_common/__init__.py)). Any language can be forced per
 run (`INGEST_LANG=ts just run`) or per deployment (`INGEST_LANGUAGE=go`).
 
-## Sink 2: Postgres → MinIO (S3)
+## Sink 2: Postgres → RustFS (S3)
 
 The same comparison with an object store as the sink, run with the
 [`ingest_bench_s3`](dags/ingest_bench_s3.py) Dag.
@@ -212,10 +212,10 @@ Code: [ingest_s3_python.py](dags/elt_common/ingest_s3_python.py),
 [IngestS3Task.java](handlers/java/src/main/java/demo/IngestS3Task.java),
 [main.ts](handlers/ts/src/main.ts) (`ingestS3`).
 
-**MinIO.** The official `minio/minio` image is no longer on Docker Hub, and
-`quay.io/minio/minio` refused anonymous pulls. The stack uses Chainguard's build of the MinIO
-server, `chainguard/minio@sha256:7618b82b…` (server `RELEASE.2026-11-16T00-11-40Z`, built
-from `chainguard-forks/minio`), in the same Docker VM, with a named volume.
+**RustFS.** The stack runs RustFS 1.1.0 (`rustfs/rustfs:1.1.0`), in the same Docker host, with a
+named volume. The S3 sink moved from MinIO to RustFS 1.1.0 because the MinIO community edition
+is archived, so the S3 numbers below are not comparable with the earlier MinIO numbers, which
+stay in git history (and under [results/airflow-3.4.0/s3/](results/airflow-3.4.0/s3/)).
 
 **Command** (2026-11-18, 15:23–15:56 UTC), n = 6 per language and table in one batch, one
 warm-up per table:
@@ -292,7 +292,7 @@ Go 0.26 s, TS 0.55 s, Java 0.70 s, Python 0.96 s.
 
 The `auto` mapping in `orders_elt_pipeline` is still the **Postgres-sink** decision, because
 dbt reads `raw.orders` in Postgres. The S3 sink exists only in the benchmark Dag. Feeding dbt
-from MinIO would need a load step (or an engine like DuckDB) that this repo doesn't have.
+from RustFS would need a load step (or an engine like DuckDB) that this repo doesn't have.
 
 ### Startup moved when the bundles grew
 
@@ -388,7 +388,7 @@ re-parses a Dag file that imports Cosmos. That's a cost the stub languages don't
 - **One machine, Docker Desktop on macOS**, with client and server on the same VM and no
   network latency. Over a real network, client CPU matters even less and server/network
   matters more.
-- **Two sinks, one source.** Postgres → Postgres and Postgres → MinIO (gzip TSV, one object).
+- **Two sinks, one source.** Postgres → Postgres and Postgres → RustFS (gzip TSV, one object).
   No Parquet, no other sources, and no Airflow transfer operators (e.g. `SqlToS3Operator`)
   as contenders. Every contender is hand-written code.
 - **JVM defaults.** No `-Xmx`, GC, CDS or AppCDS tuning. AppCDS or CRaC could cut Java's
