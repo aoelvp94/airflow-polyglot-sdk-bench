@@ -1,6 +1,6 @@
 # Polyglot ELT on Airflow 3.4: Go/Java/TS/Python ingestion + dbt via Cosmos
 
-One Airflow 3.4.0 Dag, `orders_elt_pipeline`, that:
+One Airflow 3.4.1 Dag, `orders_elt_pipeline`, that:
 
 1. lands `src.orders_*` (Postgres) into `raw.orders` with an ingestion task written in
    **Python, Go, Java or TypeScript**, picked per run by the `ingest_language` param

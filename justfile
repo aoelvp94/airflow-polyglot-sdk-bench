@@ -1,4 +1,4 @@
-# Local demo: Airflow 3.4.0 + Go/Java/TS task handlers + dbt via Cosmos.
+# Local demo: Airflow 3.4.1 + Go/Java/TS task handlers + dbt via Cosmos.
 COMPOSE := env_var_or_default("COMPOSE", "docker compose")
 PSQL := COMPOSE + " exec -T warehouse psql -U wh -d warehouse -v ON_ERROR_STOP=1"
 REPEATS := env_var_or_default("REPEATS", "3")

@@ -1,4 +1,4 @@
-# Airflow 3.4.0 + JRE 17 + Node 22 + the Go/Java/TS task-handler bundles + dbt.
+# Airflow 3.4.1 + JRE 17 + Node 22 + the Go/Java/TS task-handler bundles + dbt.
 #
 # Each language bundle is built in its own stage and copied into a Dag bundle
 # directory under /opt/airflow/handlers/<lang>. Each directory carries an
@@ -34,7 +34,7 @@ FROM eclipse-temurin:17-jre AS jre
 FROM node:22-bookworm-slim AS node
 
 # ---- Runtime -------------------------------------------------------------------
-FROM apache/airflow:3.4.0-python3.12
+FROM apache/airflow:3.4.1-python3.12
 USER root
 COPY --from=jre /opt/java/openjdk /opt/java/openjdk
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
@@ -51,7 +51,7 @@ RUN for d in go java ts; do printf '*\n' > /opt/airflow/handlers/$d/.airflowigno
 USER airflow
 # Cosmos goes into Airflow's environment; dbt gets its own venv so its pins
 # never fight Airflow's (Cosmos calls it as a subprocess via dbt_executable_path).
-RUN pip install --no-cache-dir "apache-airflow==3.4.0" "astronomer-cosmos==1.16.0"
+RUN pip install --no-cache-dir "apache-airflow==3.4.1" "astronomer-cosmos==1.16.0"
 RUN python -m venv /opt/airflow/dbt-venv \
  && /opt/airflow/dbt-venv/bin/pip install --no-cache-dir "dbt-core==1.12.7" "dbt-postgres==1.11.0"
 
