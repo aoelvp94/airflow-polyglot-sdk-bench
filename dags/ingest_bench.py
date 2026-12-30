@@ -13,7 +13,7 @@ results into one XCom that ``bench/run_bench.py`` reads together with the task
 instance durations from the REST API. ``cleanup`` empties the bench table so
 the next run starts from the same state.
 
-Schedule: none. Triggered by ``make bench``. Runs one at a time
+Schedule: none. Triggered by ``just bench``. Runs one at a time
 (max_active_runs=1) so languages never compete for CPU or the database.
 """
 

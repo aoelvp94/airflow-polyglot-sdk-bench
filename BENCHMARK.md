@@ -74,15 +74,15 @@ separate container (`shared_buffers=1GB`, `max_wal_size=8GB`). Data comes from
 **Commands used** (2026-11-18):
 
 ```bash
-make up
+just up
 ```
 
 ```bash
-make seed
+just seed
 ```
 
 ```bash
-make bench REPEATS=3
+REPEATS=3 just bench
 ```
 
 ```bash
@@ -90,10 +90,10 @@ python3 bench/run_bench.py --repeats 3 --rep-start 4 --langs python,go,java,ts -
 ```
 
 ```bash
-make report
+just report
 ```
 
-The first `make bench` produced reps 1–3. The `run_bench.py` command added reps 4–6, with its
+The first `just bench` produced reps 1–3. The `run_bench.py` command added reps 4–6, with its
 own warm-up per table, so **n = 6 per language and table** (48 measured runs, 4 warm-ups, 0
 failures). I extended to n=6 because rep 1 at 10M was an outlier for every language (see
 caveats). The method was not changed between the two batches.
@@ -186,7 +186,7 @@ Where the call could flip:
 **How it's wired:** `orders_elt_pipeline`'s `ingest_language` param defaults to `auto`
 (env `INGEST_LANGUAGE`). `auto` maps `orders_1m → go` and `orders_10m → java`
 ([dags/elt_common/__init__.py](dags/elt_common/__init__.py)). Any language can be forced per
-run (`make run INGEST_LANG=ts`) or per deployment (`INGEST_LANGUAGE=go`).
+run (`INGEST_LANG=ts just run`) or per deployment (`INGEST_LANGUAGE=go`).
 
 ## Sink 2: Postgres → MinIO (S3)
 
@@ -221,7 +221,7 @@ from `chainguard-forks/minio`), in the same Docker VM, with a named volume.
 warm-up per table:
 
 ```bash
-make bench-s3 REPEATS=6
+REPEATS=6 just bench-s3
 ```
 
 Raw data: [results/s3/bench_raw.jsonl](results/s3/bench_raw.jsonl). Every run:
@@ -346,19 +346,19 @@ task made every task of that language start slower.
 benchmark measurements: run once, with dbt on the same box.
 
 ```bash
-make run TABLE=orders_1m
+TABLE=orders_1m just run
 ```
 
 ```bash
-make run INGEST_LANG=auto TABLE=orders_10m
+INGEST_LANG=auto TABLE=orders_10m just run
 ```
 
 ```bash
-make run INGEST_LANG=python TABLE=orders_1m
+INGEST_LANG=python TABLE=orders_1m just run
 ```
 
 ```bash
-make run INGEST_LANG=ts TABLE=orders_1m
+INGEST_LANG=ts TABLE=orders_1m just run
 ```
 
 | run_id | param → picked | ingest handler (s) | source = raw = stg_orders = Σ fct_orders_daily |

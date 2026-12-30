@@ -12,7 +12,7 @@ x-airflow-common: &airflow-common
     AIRFLOW__API_AUTH__JWT_SECRET: local-demo-only-not-a-secret
     # Shared by all components so the api-server can fetch task logs from the scheduler's log server.
     AIRFLOW__API__SECRET_KEY: local-demo-only-not-a-secret
-    # Local demo only: every request is admin, so `make bench` can call the REST API without a token.
+    # Local demo only: every request is admin, so `just bench` can call the REST API without a token.
     AIRFLOW__CORE__AUTH_MANAGER: airflow.api_fastapi.auth.managers.simple.simple_auth_manager.SimpleAuthManager
     AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "True"
     AIRFLOW__DAG_PROCESSOR__REFRESH_INTERVAL: "30"

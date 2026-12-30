@@ -21,7 +21,7 @@ stub receives it whole as ``cfg``. Each ingestion returns ONE dict
 (batch_id, row_count, source_table, target_table, timings). Nothing indexes
 an XCom by key across the language boundary.
 
-Schedule: none (manual / ``make run``). Nothing runs after it.
+Schedule: none (manual / ``just run``). Nothing runs after it.
 """
 
 from __future__ import annotations

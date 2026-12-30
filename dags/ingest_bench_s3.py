@@ -14,7 +14,7 @@ streams ``COPY src TO STDOUT`` through the shared per-row step, gzips it
 and checks the row count and that every row ends with the batch id.
 ``cleanup`` deletes the object.
 
-Schedule: none. Triggered by ``make bench-s3``. max_active_runs=1.
+Schedule: none. Triggered by ``just bench-s3``. max_active_runs=1.
 """
 
 from __future__ import annotations

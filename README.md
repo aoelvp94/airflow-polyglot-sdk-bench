@@ -104,7 +104,7 @@ operator_args={"vars": {"batch_id": "{{ ti.xcom_pull(task_ids='collect_ingest_re
   [dags/elt_common/__init__.py](dags/elt_common/__init__.py) (`orders_1m → go`,
   `orders_10m → java`), as decided in BENCHMARK.md. `choose_ingestion` logs the choice.
 - **Per run**: the `ingest_language` param (`auto | python | go | java | ts`), e.g.
-  `make run INGEST_LANG=java`, or *Trigger Dag w/ config* in the UI.
+  `INGEST_LANG=java just run`, or *Trigger Dag w/ config* in the UI.
 - **Per deployment**: the `INGEST_LANGUAGE` env var (compose passes it through; default `auto`)
   sets the param's default.
 
@@ -118,7 +118,7 @@ operator_args={"vars": {"batch_id": "{{ ti.xcom_pull(task_ids='collect_ingest_re
 - **`LoadMode.DBT_MANIFEST`.** `dbt parse` runs once at image build and the manifest ships in
   the image. Dag parsing (every 30 s here) then never starts dbt. `DBT_LS` would run `dbt ls`
   during parsing, and `CUSTOM` drops dbt's selector semantics. The cost: after changing a
-  model, rebuild the image (`make up`) so the manifest matches.
+  model, rebuild the image (`just up`) so the manifest matches.
 - `select=["tag:orders"]` (tags set in `dbt_project.yml`), so new models are picked up without
   touching Python. `TestBehavior.AFTER_EACH` gives each model a run task and a test task.
 - `test_indirect_selection=BUILDABLE`. With the default (eager), the singular test
@@ -130,46 +130,46 @@ operator_args={"vars": {"batch_id": "{{ ti.xcom_pull(task_ids='collect_ingest_re
 
 ## How to run
 
-Prerequisites: Docker with about 8 GB of memory, `make`, `python3` (stdlib only, for the bench
+Prerequisites: Docker with about 8 GB of memory, [`just`](https://github.com/casey/just), `python3` (stdlib only, for the bench
 driver). Port 18080 (Airflow) and 55432 (warehouse Postgres) must be free. Override with
 `AIRFLOW_PORT=...`.
 
 ```bash
-make up
+just up
 ```
 
 ```bash
-make seed
+just seed
 ```
 
 ```bash
-make run TABLE=orders_1m
+TABLE=orders_1m just run
 ```
 
 ```bash
-make bench REPEATS=3
+REPEATS=3 just bench
 ```
 
 ```bash
-make bench-s3 REPEATS=6
+REPEATS=6 just bench-s3
 ```
 
 ```bash
-make down
+just down
 ```
 
-- `make up` builds the image (Go/Java/TS bundles are compiled inside it) and starts
+- `just up` builds the image (Go/Java/TS bundles are compiled inside it) and starts
   metadb, the warehouse, MinIO (bucket `raw`, port 59000), api-server, scheduler and
   dag-processor.
-- `make seed` creates `src.orders_1m` and `src.orders_10m` with deterministic data
+- `just seed` creates `src.orders_1m` and `src.orders_10m` with deterministic data
   (about 45 s).
-- `make run` triggers `orders_elt_pipeline` (default `INGEST_LANG=auto`), waits, and prints
+- `just run` triggers `orders_elt_pipeline` (default `INGEST_LANG=auto`), waits, and prints
   task states plus the validation XCom.
-- `make bench` runs `ingest_bench` (Postgres sink) 3× per language and table, writing
+- `just bench` runs `ingest_bench` (Postgres sink) 3× per language and table, writing
   `results/bench_raw.jsonl` and `results/bench_summary.md`.
-- `make bench-s3` does the same with the MinIO sink (`ingest_bench_s3`), writing to
+- `just bench-s3` does the same with the MinIO sink (`ingest_bench_s3`), writing to
   `results/s3/`.
-- `make clean` instead of `make down` also deletes the volumes.
+- `just clean` instead of `just down` also deletes the volumes.
 
 The UI is at http://localhost:18080. The simple auth manager runs with
 `SIMPLE_AUTH_MANAGER_ALL_ADMINS=True`, so there's no login. That's for a local demo only.
