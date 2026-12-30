@@ -419,28 +419,36 @@ def verify_against_summary(sink_groups: list[tuple[str, dict]]) -> None:
                 )
 
 
-TRANSFORM_LANGS = ["python", "go", "java", "ts"]  # SDK only; postgres plotted apart
+TRANSFORM_LANGS = ["python", "go", "java", "ts"]  # SDK languages
+# Top-row handler panel also shows the Postgres SQL reference as its own bar.
+TRANSFORM_HANDLER_ORDER = ["python", "go", "java", "ts", "postgres"]
 TRANSFORM_PATH = Path("results/transform/bench_raw.jsonl")
 TRANSFORM_LABEL_OFFSET_PT = 4
+POSTGRES_BAR_COLOR = "#8B949E"  # neutral gray — not an SDK language
 
 
 def _transform_panel(
     ax,
     data: dict[str, tuple[float, float, float]],
+    order: list[str],
     *,
     ylabel: str,
     title: str,
     fmt: str,
+    colors: dict[str, str] | None = None,
+    tick_labels: dict[str, str] | None = None,
 ) -> None:
     """Bars with min–max error bars; value labels sit just above the upper caps."""
-    x = list(range(len(TRANSFORM_LANGS)))
-    meds = [data[l][0] for l in TRANSFORM_LANGS]
-    yerr_lo = [data[l][0] - data[l][1] for l in TRANSFORM_LANGS]
-    yerr_hi = [data[l][2] - data[l][0] for l in TRANSFORM_LANGS]
+    colors = colors or LANG_COLORS
+    tick_labels = tick_labels or LANG_LABELS
+    x = list(range(len(order)))
+    meds = [data[l][0] for l in order]
+    yerr_lo = [data[l][0] - data[l][1] for l in order]
+    yerr_hi = [data[l][2] - data[l][0] for l in order]
     ax.bar(
         x,
         meds,
-        color=[LANG_COLORS[l] for l in TRANSFORM_LANGS],
+        color=[colors[l] for l in order],
         width=0.7,
         edgecolor="#FFFFFF",
         linewidth=0.5,
@@ -458,12 +466,12 @@ def _transform_panel(
         zorder=5,
     )
     ax.set_xticks(x)
-    ax.set_xticklabels([LANG_LABELS[l] for l in TRANSFORM_LANGS])
+    ax.set_xticklabels([tick_labels[l] for l in order])
     ax.set_title(title, fontsize=10, color="#24292F", pad=4)
     ax.set_ylabel(ylabel, fontsize=9, color="#24292F")
-    ax.set_ylim(0, max(data[l][2] for l in TRANSFORM_LANGS) * 1.2)
+    ax.set_ylim(0, max(data[l][2] for l in order) * 1.2)
     style_axes(ax)
-    for xi, lang in zip(x, TRANSFORM_LANGS):
+    for xi, lang in zip(x, order):
         ax.annotate(
             fmt.format(data[lang][0]),
             xy=(xi, data[lang][2]),
@@ -480,20 +488,22 @@ def _transform_panel(
 
 
 def plot_transform(out: Path, groups: dict[tuple[str, str], list[dict]]) -> None:
-    """Two rows × two sizes: transform-phase seconds, and task e2e (SDK langs)."""
+    """Top: handler time with Postgres SQL as its own bar. Bottom: SDK task e2e."""
     fig, axes = plt.subplots(
         2, 2, figsize=(10.5, 7.6), layout="constrained", facecolor="#FFFFFF"
     )
     fig.get_layout_engine().set(h_pad=0.12, hspace=0.08)
-    # Footnote folded into the title so nothing sits under the panels.
     fig.suptitle(
         "Transform benchmark: parse/clean/aggregate to fct_orders_daily grain\n"
         "error bars: min–max (warm-ups excluded)  ·  "
-        "dashed line: Postgres SQL reference, transform + write (not an SDK language)",
+        "gray bar: Postgres SQL reference, transform + write (not an SDK language)",
         fontsize=10,
         fontweight="bold",
         color="#24292F",
     )
+
+    handler_colors = {**LANG_COLORS, "postgres": POSTGRES_BAR_COLOR}
+    handler_labels = {**LANG_LABELS, "postgres": "Postgres SQL"}
 
     def n_label(table: str) -> str:
         counts = {len(groups[(table, l)]) for l in TRANSFORM_LANGS if (table, l) in groups}
@@ -505,60 +515,44 @@ def plot_transform(out: Path, groups: dict[tuple[str, str], list[dict]]) -> None
     ]
     for col, (table, size) in enumerate(size_tables):
         label = f"{size} ({n_label(table)})"
-        xform: dict[str, tuple[float, float, float]] = {}
+        handler: dict[str, tuple[float, float, float]] = {}
         e2e: dict[str, tuple[float, float, float]] = {}
         for lang in TRANSFORM_LANGS:
             g = groups.get((table, lang))
             if not g:
                 continue
-            # Handler time = transform + write, the same scope as the timed
+            # Handler time = transform + write, same scope as the timed
             # Postgres SQL reference (one pass that also writes the mart).
-            xform[lang] = median_minmax(
+            handler[lang] = median_minmax(
                 [(r.get("transform") or r["ingest"])["handler_elapsed_s"] for r in g]
             )
             e2e[lang] = median_minmax([r["ingest_queued_to_end_s"] for r in g])
+        pg_g = groups.get((table, "postgres"))
+        if pg_g:
+            # Postgres transform_elapsed_s is the whole timed SQL pass.
+            handler["postgres"] = median_minmax(
+                [(r.get("transform") or r["ingest"])["transform_elapsed_s"] for r in pg_g]
+            )
         axes[0][col].set_facecolor("#FFFFFF")
         axes[1][col].set_facecolor("#FFFFFF")
         _transform_panel(
             axes[0][col],
-            xform,
+            handler,
+            [l for l in TRANSFORM_HANDLER_ORDER if l in handler],
             ylabel="Handler, transform + write (s)",
             title=f"Handler (transform + write) · {label}",
             fmt="{:.2f}",
+            colors=handler_colors,
+            tick_labels=handler_labels,
         )
         _transform_panel(
             axes[1][col],
             e2e,
+            TRANSFORM_LANGS,
             ylabel="Task e2e (s)",
             title=f"Task e2e · {label}",
             fmt="{:.2f}",
         )
-
-        pg_g = groups.get((table, "postgres"))
-        if pg_g:
-            # Postgres transform_elapsed_s is the whole timed SQL (truncate +
-            # aggregate insert + commit): transform + write.
-            pg_med = statistics.median(
-                [(r.get("transform") or r["ingest"])["transform_elapsed_s"] for r in pg_g]
-            )
-            ax = axes[0][col]
-            ax.axhline(pg_med, color="#57606A", linestyle="--", linewidth=1.2, zorder=4)
-            # Always just above the line, on the left where the Python bar is
-            # taller than the line; a white backing keeps it readable.
-            above = True
-            ax.annotate(
-                f"Postgres SQL {pg_med:.2f}s",
-                xy=(0.01, pg_med),
-                xycoords=ax.get_yaxis_transform(),
-                xytext=(0, 3 if above else -3),
-                textcoords="offset points",
-                ha="left",
-                va="bottom" if above else "top",
-                fontsize=8,
-                color="#57606A",
-                zorder=6,
-                bbox=dict(facecolor="#FFFFFF", edgecolor="none", alpha=0.85, pad=1.0),
-            )
 
     out.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(out, dpi=160, facecolor=fig.get_facecolor(), edgecolor="none")
