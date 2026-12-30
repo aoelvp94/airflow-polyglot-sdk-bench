@@ -1,6 +1,6 @@
 # Polyglot ELT on Airflow 3.4: Go/Java/TS/Python ingestion + dbt via Cosmos
 
-One Airflow 3.4.0 Dag, `orders_elt_pipeline`, that:
+One Airflow 3.4.1 Dag, `orders_elt_pipeline`, that:
 
 1. lands `src.orders_*` (Postgres) into `raw.orders` with an ingestion task written in
    **Python, Go, Java or TypeScript**, picked per run by the `ingest_language` param
@@ -9,14 +9,36 @@ One Airflow 3.4.0 Dag, `orders_elt_pipeline`, that:
 3. checks that row counts agree from source to mart.
 
 The ingestion language was chosen by measurement on two sinks: Postgres → Postgres and
-Postgres → MinIO (S3). That's 48 measured runs per sink, n=6 per language and size.
+Postgres → RustFS (S3). That's 48 measured runs per sink, n=6 per language and size.
 See [BENCHMARK.md](BENCHMARK.md). Short version: Postgres sets the pace of COPY→COPY, so wall
-time is a tie. Go has the lowest startup and memory (15 MB). Java uses the least CPU at 10M
-(2.7 s vs 6.2 s Go and 13.0 s Python), and its 0.35 s JVM startup is then under 3% of the task.
-With MinIO as the sink, gzip dominates and every language is CPU-bound: TypeScript wins at 1M,
-and Go wins the 10M tie on memory (26 MB) and overhead.
+time is a tie. Go has the lowest startup and memory (17 MB). Java uses the least CPU at 10M
+(3.62 s vs 9.37 s Go and 13.28 s Python), and its extra startup is then a small share of the task.
+With RustFS as the sink, gzip dominates and every language is CPU-bound: TypeScript is fastest
+at both 1M and 10M, while Go uses the least memory (30 MB at 10M).
 
-Everything runs locally in docker compose. Nothing is pushed or published.
+Everything runs locally with docker compose.
+
+![orders_elt_pipeline Graph view in the Airflow UI after a successful run (auto, orders_10m, Java ingestion)](docs/images/orders_elt_pipeline_graph.png)
+
+### TL;DR
+
+Median task time (queued → end) over n=6 runs per language and size, Airflow 3.4.1:
+
+| sink | size | python | go | java | ts |
+|---|---|---|---|---|---|
+| Postgres → Postgres | 1M | 1.96 s | **1.82 s** | 2.46 s | 2.02 s |
+| Postgres → Postgres | 10M | 14.74 s | 14.54 s | **15.08 s** | 14.55 s |
+| Postgres → RustFS (gzip) | 1M | 5.77 s | 5.51 s | 6.34 s | **4.23 s** |
+| Postgres → RustFS (gzip) | 10M | 53.45 s | 52.81 s | 51.66 s | **36.88 s** |
+
+![Median task time per language for each sink and size (min–max error bars)](docs/images/task_e2e_by_sink.png)
+
+![CPU time and peak memory at 10M rows for both sinks](docs/images/cpu_rss_10m.png)
+
+Bold marks the pick per row in [BENCHMARK.md](BENCHMARK.md). On the Postgres sink wall time is
+mostly a tie, so the pick also weighs CPU, memory and startup (Go at 1M, Java at 10M). On the
+RustFS sink gzip dominates, and TypeScript is fastest at both sizes. Regenerate the charts with
+`just charts` (needs host `matplotlib`; not installed in the Docker image).
 
 ## Architecture
 
@@ -75,8 +97,8 @@ Output is written in ~1 MiB chunks.
 | dbt project | [dbt/orders/](dbt/orders/) |
 | image (JRE 17 + Node 22 + Go/Java/TS bundles + dbt venv) | [Dockerfile](Dockerfile) |
 | stack | [docker-compose.yml](docker-compose.yml) |
-| S3 benchmark Dag (MinIO sink) | [dags/ingest_bench_s3.py](dags/ingest_bench_s3.py), `ingest_s3*` in each handler |
-| benchmark driver + summary | [bench/](bench/) |
+| S3 benchmark Dag (RustFS sink) | [dags/ingest_bench_s3.py](dags/ingest_bench_s3.py), `ingest_s3*` in each handler |
+| benchmark driver + summary + charts | [bench/](bench/) |
 
 ### Cross-language contract
 
@@ -104,7 +126,7 @@ operator_args={"vars": {"batch_id": "{{ ti.xcom_pull(task_ids='collect_ingest_re
   [dags/elt_common/__init__.py](dags/elt_common/__init__.py) (`orders_1m → go`,
   `orders_10m → java`), as decided in BENCHMARK.md. `choose_ingestion` logs the choice.
 - **Per run**: the `ingest_language` param (`auto | python | go | java | ts`), e.g.
-  `make run INGEST_LANG=java`, or *Trigger Dag w/ config* in the UI.
+  `INGEST_LANG=java just run`, or *Trigger Dag w/ config* in the UI.
 - **Per deployment**: the `INGEST_LANGUAGE` env var (compose passes it through; default `auto`)
   sets the param's default.
 
@@ -118,7 +140,7 @@ operator_args={"vars": {"batch_id": "{{ ti.xcom_pull(task_ids='collect_ingest_re
 - **`LoadMode.DBT_MANIFEST`.** `dbt parse` runs once at image build and the manifest ships in
   the image. Dag parsing (every 30 s here) then never starts dbt. `DBT_LS` would run `dbt ls`
   during parsing, and `CUSTOM` drops dbt's selector semantics. The cost: after changing a
-  model, rebuild the image (`make up`) so the manifest matches.
+  model, rebuild the image (`just up`) so the manifest matches.
 - `select=["tag:orders"]` (tags set in `dbt_project.yml`), so new models are picked up without
   touching Python. `TestBehavior.AFTER_EACH` gives each model a run task and a test task.
 - `test_indirect_selection=BUILDABLE`. With the default (eager), the singular test
@@ -130,46 +152,46 @@ operator_args={"vars": {"batch_id": "{{ ti.xcom_pull(task_ids='collect_ingest_re
 
 ## How to run
 
-Prerequisites: Docker with about 8 GB of memory, `make`, `python3` (stdlib only, for the bench
+Prerequisites: Docker with about 8 GB of memory, [`just`](https://github.com/casey/just), `python3` (stdlib only, for the bench
 driver). Port 18080 (Airflow) and 55432 (warehouse Postgres) must be free. Override with
 `AIRFLOW_PORT=...`.
 
 ```bash
-make up
+just up
 ```
 
 ```bash
-make seed
+just seed
 ```
 
 ```bash
-make run TABLE=orders_1m
+TABLE=orders_1m just run
 ```
 
 ```bash
-make bench REPEATS=3
+REPEATS=3 just bench
 ```
 
 ```bash
-make bench-s3 REPEATS=6
+REPEATS=6 just bench-s3
 ```
 
 ```bash
-make down
+just down
 ```
 
-- `make up` builds the image (Go/Java/TS bundles are compiled inside it) and starts
-  metadb, the warehouse, MinIO (bucket `raw`, port 59000), api-server, scheduler and
+- `just up` builds the image (Go/Java/TS bundles are compiled inside it) and starts
+  metadb, the warehouse, RustFS (bucket `raw`, port 59000), api-server, scheduler and
   dag-processor.
-- `make seed` creates `src.orders_1m` and `src.orders_10m` with deterministic data
+- `just seed` creates `src.orders_1m` and `src.orders_10m` with deterministic data
   (about 45 s).
-- `make run` triggers `orders_elt_pipeline` (default `INGEST_LANG=auto`), waits, and prints
+- `just run` triggers `orders_elt_pipeline` (default `INGEST_LANG=auto`), waits, and prints
   task states plus the validation XCom.
-- `make bench` runs `ingest_bench` (Postgres sink) 3× per language and table, writing
+- `just bench` runs `ingest_bench` (Postgres sink) 3× per language and table, writing
   `results/bench_raw.jsonl` and `results/bench_summary.md`.
-- `make bench-s3` does the same with the MinIO sink (`ingest_bench_s3`), writing to
+- `just bench-s3` does the same with the RustFS sink (`ingest_bench_s3`), writing to
   `results/s3/`.
-- `make clean` instead of `make down` also deletes the volumes.
+- `just clean` instead of `just down` also deletes the volumes.
 
 The UI is at http://localhost:18080. The simple auth manager runs with
 `SIMPLE_AUTH_MANAGER_ALL_ADMINS=True`, so there's no login. That's for a local demo only.
@@ -201,8 +223,8 @@ Found while building this (verified in this repo):
   no-op reported its process had been alive ~0.4 s when the handler began, while the whole TI
   "duration" was ~0.2 s. The benchmark therefore measures startup as `queued_when → end_date`
   and reports TI duration only alongside it.
-- **The official `minio/minio` image is gone from Docker Hub**, and quay.io refused
-  anonymous pulls. Compose uses Chainguard's MinIO server build, pinned by digest.
+- **The S3 sink is RustFS 1.1.0** (`rustfs/rustfs:1.1.0`), an Apache-2.0, S3-compatible
+  object store. It replaced MinIO because the MinIO community edition is archived.
 - **Adding the AWS SDKs slowed every Java and TS task's startup**, not just the S3 ones:
   about +0.13 s and +0.15 s to reach the handler. See "Startup moved when the bundles grew"
   in BENCHMARK.md.
@@ -220,3 +242,7 @@ Found while building this (verified in this repo):
 - **JavaCoordinator puts every JAR in the bundle on the classpath.** Dependency JARs ship
   unshaded, so the SDK JAR keeps its `Airflow-Supervisor-Schema-Version` manifest entry.
   `main_class` is set explicitly in the coordinator kwargs.
+
+## License
+
+Licensed under the [Apache License 2.0](LICENSE).

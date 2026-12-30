@@ -15,7 +15,7 @@ Columns
   peak RSS        VmHWM of the task process (whole process, incl. runtime)
   noop e2e        noop_<lang> queued_when -> end_date: pure startup cost incl. executor pickup
   noop RSS        VmHWM of the noop task process: runtime baseline
-  gzip output     (S3 sink only) compressed object size uploaded to MinIO
+  gzip output     (S3 sink only) compressed object size uploaded to RustFS
 """
 
 from __future__ import annotations

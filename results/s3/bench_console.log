@@ -1,54 +1,54 @@
 python3 bench/run_bench.py --dag ingest_bench_s3 --repeats 6 --langs python,go,java,ts --tables orders_1m,orders_10m --out results/s3/bench_raw.jsonl
-[1/50] orders_1m  python rep=0 (warm-up) state=success noop_ti=0.221652s ingest_ti=4.986124s handler=4.325s rows=1000000 rss=151.008MB
-[2/50] orders_1m  python rep=1 state=success noop_ti=0.530415s ingest_ti=4.531003s handler=3.673s rows=1000000 rss=139.793MB
-[3/50] orders_1m  go     rep=1 state=success noop_ti=0.034376s ingest_ti=3.555079s handler=3.42s rows=1000000 rss=26.82MB
-[4/50] orders_1m  java   rep=1 state=success noop_ti=0.209302s ingest_ti=5.479122s handler=5.175s rows=1000000 rss=215.863MB
-[5/50] orders_1m  ts     rep=1 state=success noop_ti=0.08661s ingest_ti=3.016556s handler=2.917s rows=1000000 rss=134.449MB
-[6/50] orders_1m  go     rep=2 state=success noop_ti=0.033295s ingest_ti=4.095437s handler=4.022s rows=1000000 rss=26.48MB
-[7/50] orders_1m  java   rep=2 state=success noop_ti=0.317688s ingest_ti=9.667449s handler=9.399s rows=1000000 rss=167.191MB
-[8/50] orders_1m  ts     rep=2 state=success noop_ti=0.061038s ingest_ti=2.985987s handler=2.878s rows=1000000 rss=137MB
-[9/50] orders_1m  python rep=2 state=success noop_ti=0.639799s ingest_ti=4.198741s handler=3.798s rows=1000000 rss=150.336MB
-[10/50] orders_1m  java   rep=3 state=success noop_ti=0.228051s ingest_ti=3.832783s handler=3.573s rows=1000000 rss=165.379MB
-[11/50] orders_1m  ts     rep=3 state=success noop_ti=0.045765s ingest_ti=3.879769s handler=3.796s rows=1000000 rss=138.145MB
-[12/50] orders_1m  python rep=3 state=success noop_ti=0.31741s ingest_ti=4.512119s handler=4.161s rows=1000000 rss=148.141MB
-[13/50] orders_1m  go     rep=3 state=success noop_ti=0.129018s ingest_ti=5.876869s handler=5.378s rows=1000000 rss=26.691MB
-[14/50] orders_1m  ts     rep=4 state=success noop_ti=0.207804s ingest_ti=3.39774s handler=3.283s rows=1000000 rss=136.574MB
-[15/50] orders_1m  python rep=4 state=success noop_ti=0.301387s ingest_ti=5.439037s handler=4.96s rows=1000000 rss=151.219MB
-[16/50] orders_1m  go     rep=4 state=success noop_ti=0.078533s ingest_ti=4.520392s handler=4.2s rows=1000000 rss=26.227MB
-[17/50] orders_1m  java   rep=4 state=success noop_ti=0.72702s ingest_ti=6.387906s handler=6.045s rows=1000000 rss=173.648MB
-[18/50] orders_1m  python rep=5 state=success noop_ti=0.407488s ingest_ti=4.754136s handler=3.964s rows=1000000 rss=142.344MB
-[19/50] orders_1m  go     rep=5 state=success noop_ti=0.042313s ingest_ti=4.923413s handler=4.716s rows=1000000 rss=26.289MB
-[20/50] orders_1m  java   rep=5 state=success noop_ti=0.539358s ingest_ti=15.12677s handler=14.526s rows=1000000 rss=222.199MB
-[21/50] orders_1m  ts     rep=5 state=success noop_ti=0.075595s ingest_ti=3.538868s handler=3.405s rows=1000000 rss=135.664MB
-[22/50] orders_1m  go     rep=6 state=success noop_ti=0.043063s ingest_ti=3.790746s handler=3.726s rows=1000000 rss=26.441MB
-[23/50] orders_1m  java   rep=6 state=success noop_ti=0.262277s ingest_ti=5.157666s handler=4.73s rows=1000000 rss=172.016MB
-[24/50] orders_1m  ts     rep=6 state=success noop_ti=0.083283s ingest_ti=3.364018s handler=3.25s rows=1000000 rss=137.258MB
-[25/50] orders_1m  python rep=6 state=success noop_ti=0.225624s ingest_ti=4.472649s handler=4.032s rows=1000000 rss=146.332MB
-[26/50] orders_10m python rep=0 (warm-up) state=success noop_ti=0.237646s ingest_ti=54.312016s handler=53.78s rows=10000000 rss=153.148MB
-[27/50] orders_10m python rep=1 state=success noop_ti=0.320544s ingest_ti=59.929484s handler=58.924s rows=10000000 rss=145.215MB
-[28/50] orders_10m go     rep=1 state=success noop_ti=0.038426s ingest_ti=46.623272s handler=46.592s rows=10000000 rss=27.836MB
-[29/50] orders_10m java   rep=1 state=success noop_ti=0.633138s ingest_ti=45.423117s handler=45.061s rows=10000000 rss=162.121MB
-[30/50] orders_10m ts     rep=1 state=success noop_ti=0.226666s ingest_ti=66.78626s handler=63.816s rows=10000000 rss=135.258MB
-[31/50] orders_10m go     rep=2 state=success noop_ti=0.056445s ingest_ti=45.125306s handler=45.025s rows=10000000 rss=29.84MB
-[32/50] orders_10m java   rep=2 state=success noop_ti=0.318504s ingest_ti=38.344045s handler=37.862s rows=10000000 rss=231.148MB
-[33/50] orders_10m ts     rep=2 state=success noop_ti=0.058907s ingest_ti=37.555321s handler=37.44s rows=10000000 rss=133.934MB
-[34/50] orders_10m python rep=2 state=success noop_ti=0.541469s ingest_ti=48.77365s handler=47.779s rows=10000000 rss=150.93MB
-[35/50] orders_10m java   rep=3 state=success noop_ti=0.258121s ingest_ti=43.318542s handler=42.997s rows=10000000 rss=217.68MB
-[36/50] orders_10m ts     rep=3 state=success noop_ti=0.048863s ingest_ti=29.684625s handler=29.387s rows=10000000 rss=134.398MB
-[37/50] orders_10m python rep=3 state=success noop_ti=0.825653s ingest_ti=41.887111s handler=41.093s rows=10000000 rss=151.059MB
-[38/50] orders_10m go     rep=3 state=success noop_ti=0.056779s ingest_ti=36.518458s handler=36.275s rows=10000000 rss=25.77MB
-[39/50] orders_10m ts     rep=4 state=success noop_ti=0.085357s ingest_ti=29.485681s handler=29.261s rows=10000000 rss=136.242MB
-[40/50] orders_10m python rep=4 state=success noop_ti=0.751646s ingest_ti=52.302272s handler=51.619s rows=10000000 rss=149.801MB
-[41/50] orders_10m go     rep=4 state=success noop_ti=0.057722s ingest_ti=56.146575s handler=55.981s rows=10000000 rss=26.328MB
-[42/50] orders_10m java   rep=4 state=success noop_ti=0.241974s ingest_ti=41.319146s handler=40.575s rows=10000000 rss=180.457MB
-[43/50] orders_10m python rep=5 state=success noop_ti=0.485495s ingest_ti=39.241869s handler=38.462s rows=10000000 rss=145.188MB
-[44/50] orders_10m go     rep=5 state=success noop_ti=0.037213s ingest_ti=36.741583s handler=36.615s rows=10000000 rss=25.762MB
-[45/50] orders_10m java   rep=5 state=success noop_ti=0.308564s ingest_ti=64.618122s handler=62.814s rows=10000000 rss=232.836MB
-[46/50] orders_10m ts     rep=5 state=success noop_ti=0.074343s ingest_ti=63.184517s handler=62.704s rows=10000000 rss=128.574MB
-[47/50] orders_10m go     rep=6 state=success noop_ti=0.076396s ingest_ti=38.484783s handler=38.316s rows=10000000 rss=26.18MB
-[48/50] orders_10m java   rep=6 state=success noop_ti=0.312296s ingest_ti=42.938978s handler=42.541s rows=10000000 rss=229.141MB
-[49/50] orders_10m ts     rep=6 state=success noop_ti=0.088895s ingest_ti=38.644468s handler=38.478s rows=10000000 rss=130.805MB
-[50/50] orders_10m python rep=6 state=success noop_ti=1.03834s ingest_ti=44.195175s handler=42.885s rows=10000000 rss=141.273MB
+[1/50] orders_1m  python rep=0 (warm-up) state=success noop_ti=0.282667s ingest_ti=5.999276s handler=5.528s rows=1000000 rss=224.152MB
+[2/50] orders_1m  python rep=1 state=success noop_ti=0.301189s ingest_ti=6.074454s handler=5.589s rows=1000000 rss=224.961MB
+[3/50] orders_1m  go     rep=1 state=success noop_ti=0.128728s ingest_ti=5.675428s handler=5.515s rows=1000000 rss=27.492MB
+[4/50] orders_1m  java   rep=1 state=success noop_ti=0.391538s ingest_ti=6.180912s handler=5.756s rows=1000000 rss=184.926MB
+[5/50] orders_1m  ts     rep=1 state=success noop_ti=0.136363s ingest_ti=4.121184s handler=3.955s rows=1000000 rss=137.211MB
+[6/50] orders_1m  go     rep=2 state=success noop_ti=0.11945s ingest_ti=5.509426s handler=5.369s rows=1000000 rss=27.5MB
+[7/50] orders_1m  java   rep=2 state=success noop_ti=0.410584s ingest_ti=6.126863s handler=5.805s rows=1000000 rss=238.605MB
+[8/50] orders_1m  ts     rep=2 state=success noop_ti=0.133092s ingest_ti=3.980494s handler=3.909s rows=1000000 rss=136.004MB
+[9/50] orders_1m  python rep=2 state=success noop_ti=0.293608s ingest_ti=5.741034s handler=5.295s rows=1000000 rss=232.789MB
+[10/50] orders_1m  java   rep=3 state=success noop_ti=0.376248s ingest_ti=6.190521s handler=5.76s rows=1000000 rss=243.578MB
+[11/50] orders_1m  ts     rep=3 state=success noop_ti=0.142464s ingest_ti=4.015425s handler=3.835s rows=1000000 rss=135.207MB
+[12/50] orders_1m  python rep=3 state=success noop_ti=0.251745s ingest_ti=5.830132s handler=5.372s rows=1000000 rss=233.402MB
+[13/50] orders_1m  go     rep=3 state=success noop_ti=0.131248s ingest_ti=5.57413s handler=5.509s rows=1000000 rss=27.637MB
+[14/50] orders_1m  ts     rep=4 state=success noop_ti=0.133391s ingest_ti=4.29107s handler=4.227s rows=1000000 rss=135.242MB
+[15/50] orders_1m  python rep=4 state=success noop_ti=0.291282s ingest_ti=5.747574s handler=5.334s rows=1000000 rss=231.965MB
+[16/50] orders_1m  go     rep=4 state=success noop_ti=0.12686s ingest_ti=5.382997s handler=5.327s rows=1000000 rss=27.672MB
+[17/50] orders_1m  java   rep=4 state=success noop_ti=0.379148s ingest_ti=6.07699s handler=5.772s rows=1000000 rss=201.449MB
+[18/50] orders_1m  python rep=5 state=success noop_ti=0.256488s ingest_ti=5.764389s handler=5.342s rows=1000000 rss=224.59MB
+[19/50] orders_1m  go     rep=5 state=success noop_ti=0.121532s ingest_ti=5.348s handler=5.291s rows=1000000 rss=27.676MB
+[20/50] orders_1m  java   rep=5 state=success noop_ti=0.357676s ingest_ti=6.044214s handler=5.719s rows=1000000 rss=244.688MB
+[21/50] orders_1m  ts     rep=5 state=success noop_ti=0.125299s ingest_ti=3.832757s handler=3.772s rows=1000000 rss=138.035MB
+[22/50] orders_1m  go     rep=6 state=success noop_ti=0.035559s ingest_ti=5.326981s handler=5.27s rows=1000000 rss=27.434MB
+[23/50] orders_1m  java   rep=6 state=success noop_ti=0.269422s ingest_ti=6.150489s handler=5.826s rows=1000000 rss=263.57MB
+[24/50] orders_1m  ts     rep=6 state=success noop_ti=0.127293s ingest_ti=3.96548s handler=3.809s rows=1000000 rss=133.535MB
+[25/50] orders_1m  python rep=6 state=success noop_ti=0.280013s ingest_ti=5.759812s handler=5.309s rows=1000000 rss=231.957MB
+[26/50] orders_10m python rep=0 (warm-up) state=success noop_ti=0.260901s ingest_ti=53.644906s handler=53.228s rows=10000000 rss=237.852MB
+[27/50] orders_10m python rep=1 state=success noop_ti=0.247816s ingest_ti=54.044789s handler=53.604s rows=10000000 rss=229.668MB
+[28/50] orders_10m go     rep=1 state=success noop_ti=0.033135s ingest_ti=53.483211s handler=53.429s rows=10000000 rss=30.48MB
+[29/50] orders_10m java   rep=1 state=success noop_ti=0.33935s ingest_ti=52.282717s handler=51.945s rows=10000000 rss=244.773MB
+[30/50] orders_10m ts     rep=1 state=success noop_ti=0.042839s ingest_ti=37.155384s handler=37.09s rows=10000000 rss=164.313MB
+[31/50] orders_10m go     rep=2 state=success noop_ti=0.035446s ingest_ti=54.434308s handler=54.374s rows=10000000 rss=30.492MB
+[32/50] orders_10m java   rep=2 state=success noop_ti=0.330822s ingest_ti=52.58175s handler=52.252s rows=10000000 rss=252.953MB
+[33/50] orders_10m ts     rep=2 state=success noop_ti=0.040609s ingest_ti=36.844189s handler=36.781s rows=10000000 rss=164.801MB
+[34/50] orders_10m python rep=2 state=success noop_ti=0.272528s ingest_ti=53.606284s handler=53.127s rows=10000000 rss=226.633MB
+[35/50] orders_10m java   rep=3 state=success noop_ti=0.276482s ingest_ti=51.307575s handler=51.002s rows=10000000 rss=361.977MB
+[36/50] orders_10m ts     rep=3 state=success noop_ti=0.043551s ingest_ti=36.494984s handler=36.436s rows=10000000 rss=166.484MB
+[37/50] orders_10m python rep=3 state=success noop_ti=0.252997s ingest_ti=53.185796s handler=52.759s rows=10000000 rss=238.043MB
+[38/50] orders_10m go     rep=3 state=success noop_ti=0.033704s ingest_ti=52.066833s handler=52.017s rows=10000000 rss=30.141MB
+[39/50] orders_10m ts     rep=4 state=success noop_ti=0.038899s ingest_ti=37.6567s handler=37.595s rows=10000000 rss=155.266MB
+[40/50] orders_10m python rep=4 state=success noop_ti=0.245028s ingest_ti=53.426028s handler=53.04s rows=10000000 rss=238.012MB
+[41/50] orders_10m go     rep=4 state=success noop_ti=0.124635s ingest_ti=52.635451s handler=52.58s rows=10000000 rss=28.754MB
+[42/50] orders_10m java   rep=4 state=success noop_ti=0.322957s ingest_ti=51.613763s handler=51.312s rows=10000000 rss=189.156MB
+[43/50] orders_10m python rep=5 state=success noop_ti=0.254866s ingest_ti=53.451222s handler=53.004s rows=10000000 rss=238.488MB
+[44/50] orders_10m go     rep=5 state=success noop_ti=0.034671s ingest_ti=52.62133s handler=52.563s rows=10000000 rss=30.105MB
+[45/50] orders_10m java   rep=5 state=success noop_ti=0.290497s ingest_ti=51.103338s handler=50.799s rows=10000000 rss=250.969MB
+[46/50] orders_10m ts     rep=5 state=success noop_ti=0.042775s ingest_ti=36.243272s handler=36.186s rows=10000000 rss=166.684MB
+[47/50] orders_10m go     rep=6 state=success noop_ti=0.033441s ingest_ti=52.931533s handler=52.853s rows=10000000 rss=30.246MB
+[48/50] orders_10m java   rep=6 state=success noop_ti=0.277522s ingest_ti=50.82329s handler=50.527s rows=10000000 rss=195.469MB
+[49/50] orders_10m ts     rep=6 state=success noop_ti=0.041027s ingest_ti=36.668263s handler=36.6s rows=10000000 rss=163.43MB
+[50/50] orders_10m python rep=6 state=success noop_ti=0.281523s ingest_ti=53.390153s handler=52.924s rows=10000000 rss=237.637MB
 python3 bench/summarize.py results/s3/bench_raw.jsonl > results/s3/bench_summary.md
 Source: `results/s3/bench_raw.jsonl` — 48 successful measured runs, 0 failed, 2 warm-up runs excluded.
 
@@ -56,26 +56,26 @@ Source: `results/s3/bench_raw.jsonl` — 48 successful measured runs, 0 failed, 
 
 | lang | n | task e2e (s) | handler (s) | overhead (s) | rows/s | CPU in handler (s) | peak RSS (MB) | gzip output (MB) |
 |---|---|---|---|---|---|---|---|---|
-| python | 6 | 4.67 [4.24–5.48] | 4.00 [3.67–4.96] | 0.50 [0.37–1.15] | 250,146 [201,609–272,271] | 3.66 [3.30–4.57] | 147 [140–151] | 42.6 [42.6–42.6] |
-| go | 6 | 4.42 [3.84–6.33] | 4.11 [3.42–5.38] | 0.32 [0.11–0.96] | 243,360 [185,939–292,364] | 3.86 [3.07–4.53] | 26 [26–27] | 39.9 [39.9–39.9] |
-| java | 6 | 6.41 [4.08–15.66] | 5.61 [3.57–14.53] | 0.68 [0.48–1.39] | 179,332 [68,839–279,839] | 6.04 [4.11–13.02] | 173 [165–222] | 42.6 [42.6–42.6] |
-| ts | 6 | 3.63 [3.19–4.21] | 3.27 [2.88–3.80] | 0.36 [0.31–0.42] | 306,153 [263,453–347,460] | 3.56 [3.14–4.04] | 137 [134–138] | 40.8 [40.8–40.8] |
+| python | 6 | 5.77 [5.75–6.08] | 5.34 [5.29–5.59] | 0.46 [0.43–0.50] | 187,328 [178,936–188,851] | 5.16 [5.10–5.40] | 232 [225–233] | 42.6 [42.6–42.6] |
+| go | 6 | 5.51 [5.34–5.83] | 5.35 [5.27–5.51] | 0.09 [0.07–0.31] | 186,988 [181,333–189,757] | 5.24 [5.18–5.47] | 28 [27–28] | 39.9 [39.9–39.9] |
+| java | 6 | 6.34 [6.25–6.50] | 5.77 [5.72–5.83] | 0.53 [0.51–0.74] | 173,417 [171,640–174,855] | 6.94 [6.82–7.27] | 241 [185–264] | 42.6 [42.6–42.6] |
+| ts | 6 | 4.23 [3.96–4.42] | 3.87 [3.77–4.23] | 0.30 [0.19–0.42] | 258,315 [236,585–265,123] | 4.44 [4.23–4.61] | 136 [134–138] | 40.8 [40.8–40.8] |
 
 ### orders_10m
 
 | lang | n | task e2e (s) | handler (s) | overhead (s) | rows/s | CPU in handler (s) | peak RSS (MB) | gzip output (MB) |
 |---|---|---|---|---|---|---|---|---|
-| python | 6 | 46.53 [39.29–59.97] | 45.33 [38.46–58.92] | 0.96 [0.74–1.36] | 221,240 [169,710–259,999] | 42.40 [36.22–55.37] | 148 [141–151] | 425.9 [425.8–425.9] |
-| go | 6 | 41.98 [36.66–56.23] | 41.67 [36.27–55.98] | 0.26 [0.13–0.40] | 241,542 [178,632–275,669] | 38.67 [34.62–51.76] | 26 [26–30] | 398.9 [398.9–398.9] |
-| java | 6 | 43.40 [38.63–67.15] | 42.77 [37.86–62.81] | 0.70 [0.62–4.34] | 233,820 [159,199–264,116] | 41.38 [37.09–55.60] | 223 [162–233] | 425.9 [425.8–425.9] |
-| ts | 6 | 38.29 [29.61–67.07] | 37.96 [29.26–63.82] | 0.55 [0.28–3.26] | 263,489 [156,701–341,747] | 39.62 [30.88–56.37] | 134 [129–136] | 408.3 [408.1–408.3] |
+| python | 6 | 53.45 [53.20–54.05] | 53.02 [52.76–53.60] | 0.45 [0.40–0.49] | 188,600 [186,552–189,540] | 51.30 [51.03–51.80] | 238 [227–238] | 425.9 [425.9–425.9] |
+| go | 6 | 52.81 [52.08–54.46] | 52.72 [52.02–54.37] | 0.08 [0.07–0.10] | 189,696 [183,911–192,244] | 51.99 [51.59–53.58] | 30 [29–30] | 398.9 [398.9–398.9] |
+| java | 6 | 51.66 [51.01–52.79] | 51.16 [50.53–52.25] | 0.50 [0.49–0.56] | 195,479 [191,380–197,914] | 52.11 [51.55–53.27] | 248 [189–362] | 425.9 [425.8–425.9] |
+| ts | 6 | 36.88 [36.37–37.78] | 36.69 [36.19–37.59] | 0.19 [0.18–0.19] | 272,550 [265,994–276,351] | 41.11 [40.46–41.83] | 165 [155–167] | 408.3 [408.2–408.3] |
 
 ### Startup cost (noop task, all tables pooled)
 
 | lang | n | noop e2e (s) | noop TI duration (s) | process age at handler start (s) | noop process CPU total (s) | noop peak RSS (MB) |
 |---|---|---|---|---|---|---|
-| python | 12 | 0.56 [0.26–1.15] | 0.51 [0.23–1.04] | 0.42 [0.18–0.98] | 0.23 [0.10–0.54] | 94 [88–99] |
-| go | 12 | 0.28 [0.12–1.24] | 0.05 [0.03–0.13] | 0.07 [0.04–0.09] | 0.00 [0.00–0.01] | 13 [12–15] |
-| java | 12 | 0.79 [0.53–2.46] | 0.31 [0.21–0.73] | 0.58 [0.43–1.69] | 0.75 [0.60–1.95] | 90 [89–95] |
-| ts | 12 | 0.67 [0.41–1.55] | 0.08 [0.05–0.23] | 0.38 [0.27–0.87] | 0.22 [0.14–0.61] | 71 [71–71] |
+| python | 12 | 0.28 [0.26–0.31] | 0.26 [0.25–0.30] | 0.18 [0.16–0.22] | 0.15 [0.14–0.19] | 184 [179–187] |
+| go | 12 | 0.16 [0.06–0.29] | 0.08 [0.03–0.13] | 0.08 [0.03–0.13] | 0.00 [0.00–0.00] | 13 [13–13] |
+| java | 12 | 0.62 [0.46–0.73] | 0.34 [0.27–0.41] | 0.52 [0.42–0.58] | 0.86 [0.82–0.91] | 91 [87–92] |
+| ts | 12 | 0.30 [0.18–0.41] | 0.08 [0.04–0.14] | 0.22 [0.17–0.27] | 0.13 [0.12–0.14] | 71 [70–71] |
 

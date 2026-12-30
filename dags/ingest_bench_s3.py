@@ -1,5 +1,5 @@
 """
-Ingestion benchmark, Postgres -> S3 (MinIO): one language per run, chosen by ``lang``.
+Ingestion benchmark, Postgres -> S3 (RustFS): one language per run, chosen by ``lang``.
 
     plan_s3_batch ─┐
     choose_language┼─> noop_<lang> ─> ingest_s3_<lang>(cfg) ─> record ─> verify_object ─> cleanup
@@ -8,13 +8,13 @@ Ingestion benchmark, Postgres -> S3 (MinIO): one language per run, chosen by ``l
 Same harness as ``ingest_bench`` with a different sink: each ``ingest_s3_<lang>``
 streams ``COPY src TO STDOUT`` through the shared per-row step, gzips it
 (level 6) and uploads ONE object in sequential 8 MiB multipart parts to
-``s3://raw/orders/<table>/<batch>/orders.tsv.gz`` on MinIO.
+``s3://raw/orders/<table>/<batch>/orders.tsv.gz`` on RustFS.
 
 ``verify_object`` (not measured) streams the object back, decompresses it,
 and checks the row count and that every row ends with the batch id.
 ``cleanup`` deletes the object.
 
-Schedule: none. Triggered by ``make bench-s3``. max_active_runs=1.
+Schedule: none. Triggered by ``just bench-s3``. max_active_runs=1.
 """
 
 from __future__ import annotations

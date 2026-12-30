@@ -12,7 +12,7 @@ x-airflow-common: &airflow-common
     AIRFLOW__API_AUTH__JWT_SECRET: local-demo-only-not-a-secret
     # Shared by all components so the api-server can fetch task logs from the scheduler's log server.
     AIRFLOW__API__SECRET_KEY: local-demo-only-not-a-secret
-    # Local demo only: every request is admin, so `make bench` can call the REST API without a token.
+    # Local demo only: every request is admin, so `just bench` can call the REST API without a token.
     AIRFLOW__CORE__AUTH_MANAGER: airflow.api_fastapi.auth.managers.simple.simple_auth_manager.SimpleAuthManager
     AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "True"
     AIRFLOW__DAG_PROCESSOR__REFRESH_INTERVAL: "30"
@@ -36,10 +36,10 @@ x-airflow-common: &airflow-common
     AIRFLOW__SDK__QUEUE_TO_COORDINATOR: '{"golang": "go", "java": "jdk17", "typescript": "ts"}'
 
     AIRFLOW_CONN_PG_WAREHOUSE: postgres://wh:wh@warehouse:5432/warehouse
-    # MinIO as an "aws" connection; every language reads endpoint_url/region_name from extra.
-    AIRFLOW_CONN_MINIO_S3: >-
-      {"conn_type": "aws", "login": "minioadmin", "password": "minioadmin",
-       "extra": {"endpoint_url": "http://minio:9000", "region_name": "us-east-1"}}
+    # RustFS as an "aws" connection; every language reads endpoint_url/region_name from extra.
+    AIRFLOW_CONN_RUSTFS_S3: >-
+      {"conn_type": "aws", "login": "rustfsadmin", "password": "rustfsadmin",
+       "extra": {"endpoint_url": "http://rustfs:9000", "region_name": "us-east-1"}}
     # Default ingestion language for orders_elt_pipeline: auto = winner per table (see BENCHMARK.md).
     INGEST_LANGUAGE: ${INGEST_LANGUAGE:-auto}
   volumes:
@@ -49,32 +49,36 @@ x-airflow-common: &airflow-common
       condition: service_healthy
     warehouse:
       condition: service_healthy
-    minio-init:
+    rustfs-init:
       condition: service_completed_successfully
 
 services:
-  # The official minio/minio image is no longer published on Docker Hub (and
-  # quay.io requires auth); Chainguard's build of the MinIO server is pinned here.
-  minio:
-    image: chainguard/minio@sha256:7618b82bba99aadd77fcf59eb6cfd89b4b8b8e01ac796c474d57a1c1abf17e79
-    command: ["server", "/data"]
+  # RustFS: Apache-2.0, S3-compatible object store (replaced MinIO, whose community edition is archived).
+  rustfs:
+    image: rustfs/rustfs:1.1.0
     environment:
-      MINIO_ROOT_USER: minioadmin
-      MINIO_ROOT_PASSWORD: minioadmin
+      RUSTFS_ACCESS_KEY: rustfsadmin
+      RUSTFS_SECRET_KEY: rustfsadmin
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ADDRESS: ":9000"
     ports:
       - "59000:9000"
     volumes:
-      - minio:/data
+      - rustfs:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:9000/health"]
+      interval: 5s
+      retries: 20
 
-  # Creates the "raw" bucket once MinIO answers (uses boto3 from the Airflow image).
-  minio-init:
+  # Creates the "raw" bucket once RustFS answers (uses boto3 from the Airflow image).
+  rustfs-init:
     image: airflow-polyglot-elt:local
     entrypoint: ["python", "-c"]
     command:
       - |
         import time, boto3, botocore
-        s3 = boto3.client("s3", endpoint_url="http://minio:9000", region_name="us-east-1",
-                          aws_access_key_id="minioadmin", aws_secret_access_key="minioadmin")
+        s3 = boto3.client("s3", endpoint_url="http://rustfs:9000", region_name="us-east-1",
+                          aws_access_key_id="rustfsadmin", aws_secret_access_key="rustfsadmin")
         for attempt in range(60):
             try:
                 names = [b["Name"] for b in s3.list_buckets()["Buckets"]]
@@ -84,10 +88,10 @@ services:
             except botocore.exceptions.EndpointConnectionError:
                 time.sleep(1)
         else:
-            raise SystemExit("MinIO did not come up")
+            raise SystemExit("RustFS did not come up")
     depends_on:
-      minio:
-        condition: service_started
+      rustfs:
+        condition: service_healthy
     restart: "no"
 
   metadb:
@@ -162,4 +166,4 @@ services:
 volumes:
   metadb:
   warehouse:
-  minio:
+  rustfs:

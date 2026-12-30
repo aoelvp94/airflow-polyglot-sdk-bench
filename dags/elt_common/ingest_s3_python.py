@@ -1,5 +1,5 @@
 """
-Python baseline of the Postgres -> S3 (MinIO) ingestion every language implements.
+Python baseline of the Postgres -> S3 (RustFS) ingestion every language implements.
 
 COPY src TO STDOUT -> per-row step -> gzip (level 6) -> one object uploaded in
 sequential 8 MiB multipart parts. Same algorithm, sizes and checksum settings
