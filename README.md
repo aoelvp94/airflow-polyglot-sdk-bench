@@ -18,6 +18,8 @@ at both 1M and 10M, while Go uses the least memory (30 MB at 10M).
 
 Everything runs locally with docker compose.
 
+![orders_elt_pipeline Graph view in the Airflow UI after a successful run (auto, orders_10m, Java ingestion)](docs/images/orders_elt_pipeline_graph.png)
+
 ### TL;DR
 
 Median task time (queued → end) over n=6 runs per language and size, Airflow 3.4.1:
