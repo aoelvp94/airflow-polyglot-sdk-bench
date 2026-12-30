@@ -31,9 +31,14 @@ Median task time (queued → end) over n=6 runs per language and size, Airflow 3
 | Postgres → RustFS (gzip) | 1M | 5.77 s | 5.51 s | 6.34 s | **4.23 s** |
 | Postgres → RustFS (gzip) | 10M | 53.45 s | 52.81 s | 51.66 s | **36.88 s** |
 
+![Median task time per language for each sink and size (min–max error bars)](docs/images/task_e2e_by_sink.png)
+
+![CPU time and peak memory at 10M rows for both sinks](docs/images/cpu_rss_10m.png)
+
 Bold marks the pick per row in [BENCHMARK.md](BENCHMARK.md). On the Postgres sink wall time is
 mostly a tie, so the pick also weighs CPU, memory and startup (Go at 1M, Java at 10M). On the
-RustFS sink gzip dominates, and TypeScript is fastest at both sizes.
+RustFS sink gzip dominates, and TypeScript is fastest at both sizes. Regenerate the charts with
+`just charts` (needs host `matplotlib`; not installed in the Docker image).
 
 ## Architecture
 
@@ -93,7 +98,7 @@ Output is written in ~1 MiB chunks.
 | image (JRE 17 + Node 22 + Go/Java/TS bundles + dbt venv) | [Dockerfile](Dockerfile) |
 | stack | [docker-compose.yml](docker-compose.yml) |
 | S3 benchmark Dag (RustFS sink) | [dags/ingest_bench_s3.py](dags/ingest_bench_s3.py), `ingest_s3*` in each handler |
-| benchmark driver + summary | [bench/](bench/) |
+| benchmark driver + summary + charts | [bench/](bench/) |
 
 ### Cross-language contract
 

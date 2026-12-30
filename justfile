@@ -49,6 +49,10 @@ report:
     python3 bench/summarize.py results/bench_raw.jsonl > results/bench_summary.md
     @cat results/bench_summary.md
 
+# Regenerate README chart PNGs from results/ (host matplotlib; not added to the Docker image)
+charts:
+    python3 bench/plot_results.py
+
 # Trigger orders_elt_pipeline once (INGEST_LANG=auto|go|java|ts|python TABLE=orders_1m|orders_10m) and wait
 run:
     python3 bench/run_pipeline.py --lang {{INGEST_LANG}} --table {{TABLE}}
