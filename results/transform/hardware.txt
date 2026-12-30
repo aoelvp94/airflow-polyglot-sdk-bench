@@ -1,10 +1,10 @@
 date_utc: 2026-12-30
-uname: Linux cursor 6.12.120+ #1 SMP PREEMPT_DYNAMIC Tue Dec 29 02:34:56 UTC 2026 x86_64
-cpus: 4
+uname: Linux grok-bot-vm-162276105 6.12.115+ #1 SMP PREEMPT_DYNAMIC Thu Dec  3 10:58:39 UTC 2026 x86_64 GNU/Linux
+cpus: 8
 cpu_model: Intel(R) Xeon(R) Processor
 mem_total: 15Gi
-docker: 29.10.2
-kernel: 6.12.120
+docker: 29.1.4
+kernel: 6.12.115+
 airflow_image: apache/airflow:3.4.1-python3.12
-postgres: 17 (warehouse shared_buffers=1GB)
-notes: transform bench streamed handlers; 1M n=6, 10M n=3; warm-ups excluded
+postgres: 17 (warehouse shared_buffers=1GB, work_mem=4MB)
+notes: transform bench streamed handlers; single-pass Postgres SQL reference; 1M n=6, 10M n=6; interleaved language order; warm-ups excluded; 0 failed runs

@@ -418,23 +418,41 @@ benchmarks are unchanged. `just seed-transform` builds the xform tables.
 Handlers stream `COPY … TO STDOUT` into an in-memory aggregate (no full-buffer
 of source rows), then `COPY` the mart. Phases: **transform** (stream + parse +
 aggregate; read is fused) and **write**. `validate` rebuilds
-`analytics.bench_mart_ref` with the same SQL the dbt models define and checks
-an exact set match plus matching `rows_dropped`.
+`analytics.bench_mart_ref` with the same SQL the dbt models define (it does not
+run `dbt`) and checks an exact set match plus matching `rows_dropped`.
 
 **Postgres SQL reference.** `lang=postgres` runs that SQL in the warehouse via
-psycopg (not `dbt run`). It is timed and plotted as a dashed reference line —
-a different kind of execution, not an SDK comparison.
+psycopg (not `dbt run`). The timed work is a **single pass**: `TRUNCATE` the
+mart, one `INSERT … SELECT` that filters and aggregates the source, and the
+commit. `rows_in` and `rows_dropped` are counted in one scan before the timer
+starts, and the mart totals are read after it stops. Because that pass also
+writes the mart, the Postgres time is compared with the SDK **handler** time
+(transform + write), not with the transform phase alone. An earlier version of
+this reference scanned the source three times inside the timer (count, dropped
+count, insert); those numbers are not comparable with the ones below.
+Postgres CPU and peak RSS are reported as n/a, because only the Python client
+process is measured, not the database server.
 
-**Sample size.** 1M: n=6 per language. 10M: n=3 (documented; 10M Python is
-~2 minutes per run). Warm-ups excluded. One postgres 10M Dag run failed after a
-successful transform when `validate` hit a heartbeat/auth flake; it was
-replaced with an extra successful run so postgres also has n=3 at 10M. Raw:
+**EXPLAIN.** With the default `work_mem=4MB`, the 10M insert uses a
+partitioned `HashAggregate` (64 planned partitions, 65 batches, about 324 MB of
+temp files) and the 1M insert sorts with an external merge (about 35 MB on
+disk). The currency regex is a plain per-row filter and nothing else in the
+plan stood out. Raising `work_mem` removed the spilling but did not make the
+10M statement faster in a single check (17.9 s in memory vs 16.0 s spilling),
+so the reference keeps the default settings.
+
+**Sample size.** n=6 per language at both 1M and 10M. Language order rotates
+each repetition (interleaved). One warm-up per size is excluded. All 60
+measured runs succeeded. Raw:
 [results/transform/bench_raw.jsonl](results/transform/bench_raw.jsonl).
 
-**Hardware** (2026-12-30): Linux x86_64, Intel Xeon, 4 CPUs, 15 GiB RAM,
-kernel 6.12.120, Docker Engine 29.10.2. Airflow 3.4.1 in compose
-(LocalExecutor); tasks in the scheduler container; Postgres 17 warehouse
-(`shared_buffers=1GB`).
+**Hardware** (2026-12-30): Linux x86_64, Intel Xeon, **8 CPUs**, 15 GiB RAM,
+kernel 6.12.115, Docker Engine 29.1.4 — the same machine as the ingestion
+runs. Airflow 3.4.1 in compose (LocalExecutor); tasks in the scheduler
+container; Postgres 17 warehouse (`shared_buffers=1GB`, `work_mem=4MB`). The
+earlier transform numbers were measured on a 4-CPU VM and are replaced here.
+Other work on the shared machine was light during this run (load average
+about 2–3).
 
 **Commands:**
 
@@ -442,43 +460,58 @@ kernel 6.12.120, Docker Engine 29.10.2. Airflow 3.4.1 in compose
 just up
 just seed-transform
 REPEATS=6 XFORM_TABLES=orders_1m_xform just bench-transform
-REPEATS=3 XFORM_TABLES=orders_10m_xform just bench-transform
+REPEATS=6 XFORM_TABLES=orders_10m_xform just bench-transform
 ```
 
 ### Transform results
 
-Each cell is median [min–max]. Bold = lowest transform-phase time among the
-four SDK languages.
+Each cell is median [min–max]. Bold = lowest value among the four SDK
+languages, only where its min–max range does not overlap the next language's.
 
 | size | metric | python | go | java | ts | postgres SQL |
 |---|---|---|---|---|---|---|
-| 1M (n=6) | transform (s) | 10.58 | **4.38** | 4.71 | 10.36 | 9.45 |
-| 1M (n=6) | task e2e (s) | 13.32 | **5.96** | 11.20 | 12.04 | 11.20 |
-| 1M (n=6) | CPU (s) | 8.24 | **3.08** | 6.93 | 7.06 | 0.03 |
-| 1M (n=6) | peak RSS (MB) | 198 | **42** | 473 | 152 | 180 |
-| 10M (n=3) | transform (s) | 104.98 | 39.32 | **33.20** | 75.02 | 50.90 |
-| 10M (n=3) | task e2e (s) | 107.62 | 41.04 | **39.03** | 76.41 | 52.32 |
-| 10M (n=3) | CPU (s) | 78.99 | 26.74 | **24.21** | 57.39 | 0.05 |
-| 10M (n=3) | peak RSS (MB) | 210 | **43** | 888 | 170 | 185 |
+| 1M (n=6) | transform (s) | 3.73 [3.56–4.02] | **0.60 [0.58–0.68]** | 0.97 [0.84–1.22] | 2.19 [2.06–2.31] | — |
+| 1M (n=6) | handler, transform + write (s) | 3.89 [3.71–4.18] | **0.73 [0.71–0.82]** | 1.51 [1.35–1.75] | 2.38 [2.25–2.50] | 2.71 [2.60–3.06] |
+| 1M (n=6) | task e2e (s) | 4.27 [4.11–4.62] | **1.01 [0.80–1.13]** | 2.11 [1.85–2.28] | 2.58 [2.45–2.91] | 3.37 [3.27–3.71] |
+| 1M (n=6) | CPU (s) | 3.82 [3.65–4.11] | **0.98 [0.96–1.09]** | 2.89 [2.59–3.38] | 2.52 [2.38–2.66] | n/a |
+| 1M (n=6) | peak RSS (MB) | 197 [197–209] | **42 [41–43]** | 377 [362–442] | 145 [144–145] | n/a |
+| 10M (n=6) | transform (s) | 37.15 [36.22–38.39] | 5.74 [5.59–6.06] | 6.14 [5.88–6.24] | 20.45 [19.15–22.16] | — |
+| 10M (n=6) | handler, transform + write (s) | 37.30 [36.37–38.54] | **5.88 [5.74–6.19]** | 6.68 [6.46–6.78] | 20.66 [19.34–22.41] | 15.02 [14.45–15.48] |
+| 10M (n=6) | task e2e (s) | 37.68 [36.78–38.97] | **6.17 [5.89–6.29]** | 7.19 [6.96–7.29] | 20.86 [19.53–22.84] | 17.97 [17.24–18.31] |
+| 10M (n=6) | CPU (s) | 37.19 [36.07–38.47] | 8.88 [8.54–8.95] | 8.20 [8.03–8.67] | 20.91 [19.58–22.64] | n/a |
+| 10M (n=6) | peak RSS (MB) | 210 [198–210] | **42 [41–43]** | 485 [467–571] | 168 [167–169] | n/a |
 
-Validation: every successful SDK and postgres run matched the SQL reference
+The Postgres SQL column shows the single timed pass (transform + write), so it
+is listed on the handler row. Its transform-only time is not separable.
+
+Validation: all 60 measured runs (SDK and postgres) matched the SQL reference
 exactly (`rows_dropped=1000`; 1M → 57,563 mart rows; 10M → 57,600 mart rows).
 
-**Reading the numbers.** At 1M, Go leads on transform time, CPU and memory.
-Java is close on transform time but pays JVM startup (task e2e) and higher RSS.
-TypeScript and Python are similar on transform wall (~10.5 s); Python’s RSS is
-dominated by the task-runner baseline. At 10M, Java’s transform phase is
-fastest (33.2 s) and uses the least CPU (24.2 s); Go is close (39.3 s) with
-~43 MB RSS. Postgres SQL sits between Go/Java and TypeScript on wall time;
-its near-zero client CPU is expected (work is in the database).
+**Reading the numbers.** At 1M, Go is fastest on transform, handler and task
+e2e time, and uses the least CPU and memory; its ranges do not overlap Java's.
+At 10M, Go has the lowest median transform time (5.74 s) but its range overlaps
+Java's (5.88–6.06 vs 5.88–6.24), so there is no clear winner on the transform
+phase alone. On handler time (transform + write) and task e2e, Go's ranges are
+below Java's. CPU at 10M overlaps between Java (8.20 s) and Go (8.88 s). Go
+uses the least memory at both sizes. Java's peak RSS (median 485 MB at 10M) is
+well above the others; the JVM runs with default ergonomics (initial heap about
+252 MB, max heap about 4 GB, 25% of RAM) and the handlers do not keep source
+rows in memory, so this is consistent with default heap growth rather than
+buffering, though heap usage was not profiled directly.
+
+Against the Postgres SQL reference on the same scope (transform + write): at
+1M, Postgres (2.71 s) is slower than Go, Java and TypeScript and faster than
+Python; at 10M, Postgres (15.02 s) is slower than Go and Java and faster than
+TypeScript and Python. It is a reference point, not an SDK language.
 
 **Caveats.** Transform wall includes waiting on Postgres `COPY OUT` (fused with
 parse). Mart cardinality is tiny vs source rows, so write time is small.
 Handlers are single-threaded stdlib (+ DB driver) only — no dataframes, no
-gzip. An earlier buffered implementation (full COPY into memory before parse)
-was abandoned after a 1M sanity check: it inflated RSS (Go ~400 MB, Java
-~760 MB) without buying transform speed; streamed numbers above replace it
-([results/transform/buffered-v1/](results/transform/buffered-v1/)).
+gzip. TypeScript checks digit fields with small regex literals on each row;
+Python, Go and Java do not use regex. These literals are compiled once by the
+engine, and TypeScript was not changed. An earlier buffered implementation
+(full COPY into memory before parse) was abandoned before this re-run; its
+results are kept only in git history.
 
 ## Raw numbers, Sink 1: Postgres → Postgres (every run)
 

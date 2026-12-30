@@ -45,16 +45,20 @@ RustFS sink gzip dominates, and TypeScript is fastest at both sizes. Regenerate 
 A separate Dag, `transform_bench`, streams each source row through parse → clean →
 drop-invalid → aggregate to the `fct_orders_daily` grain (integer cents; no
 dataframes). Source tables `*_xform` add 1000 deterministic invalid rows; every
-successful run matched the Postgres SQL reference exactly (`rows_dropped=1000`).
+measured run matched the Postgres SQL reference exactly (`rows_dropped=1000`).
+Re-measured on the same 8-CPU machine as the ingestion runs, n=6 at both sizes.
 This does not change the ingestion `auto` mapping. Details in
 [BENCHMARK.md](BENCHMARK.md#transform-benchmark-native-fct_orders_daily).
 
+Handler time is transform + write. The Postgres SQL reference is one timed pass
+that also writes the mart, so it is compared with handler time.
+
 | size | n | python | go | java | ts | postgres SQL |
 |---|---|---|---|---|---|---|
-| 1M transform (s) | 6 | 10.58 | **4.38** | 4.71 | 10.36 | 9.45 |
-| 10M transform (s) | 3 | 104.98 | 39.32 | **33.20** | 75.02 | 50.90 |
+| 1M handler, transform + write (s) | 6 | 3.89 | **0.73** | 1.51 | 2.38 | 2.71 |
+| 10M handler, transform + write (s) | 6 | 37.30 | **5.88** | 6.68 | 20.66 | 15.02 |
 
-![Transform-phase and task e2e times for the native mart benchmark](docs/images/transform_phase_by_size.png)
+![Handler and task e2e times for the native mart benchmark](docs/images/transform_phase_by_size.png)
 
 ## Architecture
 
