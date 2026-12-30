@@ -1,0 +1,102 @@
+python3 bench/run_transform_bench.py --repeats 6 --langs python,go,java,ts,postgres --tables orders_1m_xform,orders_10m_xform --out results/transform/bench_raw.jsonl
+[1/62] orders_1m_xform  python rep=0 (warm-up) state=success transform=3.707s handler=3.871s dropped=1000 ok=True rss=196.773MB
+[2/62] orders_1m_xform  python rep=1 state=success transform=3.565s handler=3.711s dropped=1000 ok=True rss=197.164MB
+[3/62] orders_1m_xform  go     rep=1 state=success transform=0.604s handler=0.738s dropped=1000 ok=True rss=42.652MB
+[4/62] orders_1m_xform  java   rep=1 state=success transform=0.989s handler=1.546s dropped=1000 ok=True rss=364.859MB
+[5/62] orders_1m_xform  ts     rep=1 state=success transform=2.314s handler=2.501s dropped=1000 ok=True rss=145.023MB
+[6/62] orders_1m_xform  postgres rep=1 state=success transform=2.604s handler=2.878s dropped=1000 ok=True rss=175.117MB
+[7/62] orders_1m_xform  go     rep=2 state=success transform=0.582s handler=0.727s dropped=1000 ok=True rss=41.672MB
+[8/62] orders_1m_xform  java   rep=2 state=success transform=0.838s handler=1.355s dropped=1000 ok=True rss=380.355MB
+[9/62] orders_1m_xform  ts     rep=2 state=success transform=2.058s handler=2.252s dropped=1000 ok=True rss=144.883MB
+[10/62] orders_1m_xform  postgres rep=2 state=success transform=2.639s handler=2.908s dropped=1000 ok=True rss=175.113MB
+[11/62] orders_1m_xform  python rep=2 state=success transform=3.654s handler=3.824s dropped=1000 ok=True rss=197.082MB
+[12/62] orders_1m_xform  java   rep=3 state=success transform=1.221s handler=1.754s dropped=1000 ok=True rss=388.434MB
+[13/62] orders_1m_xform  ts     rep=3 state=success transform=2.096s handler=2.284s dropped=1000 ok=True rss=144.48MB
+[14/62] orders_1m_xform  postgres rep=3 state=success transform=2.727s handler=3.001s dropped=1000 ok=True rss=184.125MB
+[15/62] orders_1m_xform  python rep=3 state=success transform=3.729s handler=3.889s dropped=1000 ok=True rss=197.297MB
+[16/62] orders_1m_xform  go     rep=3 state=success transform=0.587s handler=0.72s dropped=1000 ok=True rss=41.238MB
+[17/62] orders_1m_xform  ts     rep=4 state=success transform=2.22s handler=2.403s dropped=1000 ok=True rss=145.359MB
+[18/62] orders_1m_xform  postgres rep=4 state=success transform=2.772s handler=3.045s dropped=1000 ok=True rss=184.559MB
+[19/62] orders_1m_xform  python rep=4 state=success transform=3.854s handler=4.014s dropped=1000 ok=True rss=197.152MB
+[20/62] orders_1m_xform  go     rep=4 state=success transform=0.678s handler=0.823s dropped=1000 ok=True rss=41.73MB
+[21/62] orders_1m_xform  java   rep=4 state=success transform=0.921s handler=1.474s dropped=1000 ok=True rss=442.445MB
+[22/62] orders_1m_xform  postgres rep=5 state=success transform=3.055s handler=3.33s dropped=1000 ok=True rss=184.34MB
+[23/62] orders_1m_xform  python rep=5 state=success transform=4.016s handler=4.179s dropped=1000 ok=True rss=197.102MB
+[24/62] orders_1m_xform  go     rep=5 state=success transform=0.669s handler=0.817s dropped=1000 ok=True rss=42.152MB
+[25/62] orders_1m_xform  java   rep=5 state=success transform=1.147s handler=1.699s dropped=1000 ok=True rss=374.133MB
+[26/62] orders_1m_xform  ts     rep=5 state=success transform=2.194s handler=2.39s dropped=1000 ok=True rss=144.57MB
+[27/62] orders_1m_xform  python rep=6 state=success transform=3.737s handler=3.891s dropped=1000 ok=True rss=209.219MB
+[28/62] orders_1m_xform  go     rep=6 state=success transform=0.576s handler=0.715s dropped=1000 ok=True rss=41.324MB
+[29/62] orders_1m_xform  java   rep=6 state=success transform=0.955s handler=1.431s dropped=1000 ok=True rss=361.84MB
+[30/62] orders_1m_xform  ts     rep=6 state=success transform=2.185s handler=2.375s dropped=1000 ok=True rss=144MB
+[31/62] orders_1m_xform  postgres rep=6 state=success transform=2.683s handler=2.972s dropped=1000 ok=True rss=184.414MB
+[32/62] orders_10m_xform python rep=0 (warm-up) state=success transform=36.909s handler=37.06s dropped=1000 ok=True rss=209.93MB
+[33/62] orders_10m_xform python rep=1 state=success transform=37.18s handler=37.341s dropped=1000 ok=True rss=209.777MB
+[34/62] orders_10m_xform go     rep=1 state=success transform=5.68s handler=5.819s dropped=1000 ok=True rss=40.844MB
+[35/62] orders_10m_xform java   rep=1 state=success transform=5.965s handler=6.471s dropped=1000 ok=True rss=511.91MB
+[36/62] orders_10m_xform ts     rep=1 state=success transform=19.391s handler=19.596s dropped=1000 ok=True rss=167.105MB
+[37/62] orders_10m_xform postgres rep=1 state=success transform=15.338s handler=17.732s dropped=1000 ok=True rss=183.836MB
+[38/62] orders_10m_xform go     rep=2 state=success transform=5.68s handler=5.816s dropped=1000 ok=True rss=41.773MB
+[39/62] orders_10m_xform java   rep=2 state=success transform=6.119s handler=6.673s dropped=1000 ok=True rss=467.41MB
+[40/62] orders_10m_xform ts     rep=2 state=success transform=22.157s handler=22.412s dropped=1000 ok=True rss=167.617MB
+[41/62] orders_10m_xform postgres rep=2 state=success transform=15.28s handler=17.925s dropped=1000 ok=True rss=184.207MB
+[42/62] orders_10m_xform python rep=2 state=success transform=38.386s handler=38.544s dropped=1000 ok=True rss=197.848MB
+[43/62] orders_10m_xform java   rep=3 state=success transform=6.24s handler=6.779s dropped=1000 ok=True rss=487.605MB
+[44/62] orders_10m_xform ts     rep=3 state=success transform=20.642s handler=20.855s dropped=1000 ok=True rss=168.629MB
+[45/62] orders_10m_xform postgres rep=3 state=success transform=14.768s handler=17.354s dropped=1000 ok=True rss=184.668MB
+[46/62] orders_10m_xform python rep=3 state=success transform=37.987s handler=38.143s dropped=1000 ok=True rss=209.582MB
+[47/62] orders_10m_xform go     rep=3 state=success transform=6.03s handler=6.17s dropped=1000 ok=True rss=42.441MB
+[48/62] orders_10m_xform ts     rep=4 state=success transform=20.701s handler=20.903s dropped=1000 ok=True rss=167.965MB
+[49/62] orders_10m_xform postgres rep=4 state=success transform=14.453s handler=16.895s dropped=1000 ok=True rss=184.332MB
+[50/62] orders_10m_xform python rep=4 state=success transform=36.222s handler=36.374s dropped=1000 ok=True rss=206.945MB
+[51/62] orders_10m_xform go     rep=4 state=success transform=5.595s handler=5.735s dropped=1000 ok=True rss=41.641MB
+[52/62] orders_10m_xform java   rep=4 state=success transform=6.202s handler=6.745s dropped=1000 ok=True rss=481.563MB
+[53/62] orders_10m_xform postgres rep=5 state=success transform=14.598s handler=16.994s dropped=1000 ok=True rss=184.465MB
+[54/62] orders_10m_xform python rep=5 state=success transform=36.733s handler=36.881s dropped=1000 ok=True rss=210.109MB
+[55/62] orders_10m_xform go     rep=5 state=success transform=5.798s handler=5.934s dropped=1000 ok=True rss=42.254MB
+[56/62] orders_10m_xform java   rep=5 state=success transform=6.164s handler=6.683s dropped=1000 ok=True rss=571.035MB
+[57/62] orders_10m_xform ts     rep=5 state=success transform=19.147s handler=19.345s dropped=1000 ok=True rss=166.668MB
+[58/62] orders_10m_xform python rep=6 state=success transform=37.113s handler=37.262s dropped=1000 ok=True rss=210.168MB
+[59/62] orders_10m_xform go     rep=6 state=success transform=6.057s handler=6.191s dropped=1000 ok=True rss=42.672MB
+[60/62] orders_10m_xform java   rep=6 state=success transform=5.878s handler=6.457s dropped=1000 ok=True rss=482.648MB
+[61/62] orders_10m_xform ts     rep=6 state=success transform=20.262s handler=20.464s dropped=1000 ok=True rss=168.586MB
+[62/62] orders_10m_xform postgres rep=6 state=success transform=15.482s handler=17.908s dropped=1000 ok=True rss=185.371MB
+python3 bench/summarize_transform.py results/transform/bench_raw.jsonl > results/transform/bench_summary.md
+Source: `results/transform/bench_raw.jsonl` — 60 successful measured runs, 0 failed, 2 warm-up runs excluded.
+
+Note: `postgres` is SQL in the warehouse for the same keep-filter + aggregate the dbt models define (wall clock of the SQL). It is a reference point, not an SDK language. SDK handlers stream COPY rows and fuse read into the transform phase. The postgres `transform` column is one timed pass (truncate + filtered aggregate insert + commit), so compare it with the SDK `handler` column (transform + write), not with `transform` alone. Postgres CPU and peak RSS are n/a: only the client process is measured.
+
+### orders_1m_xform
+
+| lang | n | task e2e (s) | handler (s) | transform (s) | write (s) | rows/s (transform) | dropped | CPU (s) | peak RSS (MB) |
+|---|---|---|---|---|---|---|---|---|---|
+| python | 6 | 4.27 [4.11–4.62] | 3.89 [3.71–4.18] | 3.73 [3.56–4.02] | 0.14 [0.13–0.16] | 268,156 [249,247–280,801] | 1,000 [1,000–1,000] | 3.82 [3.65–4.11] | 197 [197–209] |
+| go | 6 | 1.01 [0.80–1.13] | 0.73 [0.71–0.82] | 0.60 [0.58–0.68] | 0.12 [0.10–0.12] | 1,682,194 [1,477,018–1,738,341] | 1,000 [1,000–1,000] | 0.98 [0.96–1.09] | 42 [41–43] |
+| java | 6 | 2.11 [1.85–2.28] | 1.51 [1.35–1.75] | 0.97 [0.84–1.22] | 0.33 [0.28–0.37] | 1,030,176 [820,155–1,195,209] | 1,000 [1,000–1,000] | 2.89 [2.59–3.38] | 377 [362–442] |
+| ts | 6 | 2.58 [2.45–2.91] | 2.38 [2.25–2.50] | 2.19 [2.06–2.31] | 0.15 [0.15–0.16] | 457,118 [432,622–486,278] | 1,000 [1,000–1,000] | 2.52 [2.38–2.66] | 145 [144–145] |
+| postgres | 6 | 3.37 [3.27–3.71] | 2.99 [2.88–3.33] | 2.71 [2.60–3.06] | n/a | n/a | 1,000 [1,000–1,000] | n/a | n/a |
+
+Validation: all runs matched the SQL reference (rows_in=1001000, dropped=1000, kept=1000000, mart_rows=57563).
+
+### orders_10m_xform
+
+| lang | n | task e2e (s) | handler (s) | transform (s) | write (s) | rows/s (transform) | dropped | CPU (s) | peak RSS (MB) |
+|---|---|---|---|---|---|---|---|---|---|
+| python | 6 | 37.68 [36.78–38.97] | 37.30 [36.37–38.54] | 37.15 [36.22–38.39] | 0.14 [0.13–0.15] | 269,230 [260,538–276,103] | 1,000 [1,000–1,000] | 37.19 [36.07–38.47] | 210 [198–210] |
+| go | 6 | 6.17 [5.89–6.29] | 5.88 [5.74–6.19] | 5.74 [5.59–6.06] | 0.11 [0.11–0.11] | 1,742,779 [1,651,036–1,787,524] | 1,000 [1,000–1,000] | 8.88 [8.54–8.95] | 42 [41–43] |
+| java | 6 | 7.19 [6.96–7.29] | 6.68 [6.46–6.78] | 6.14 [5.88–6.24] | 0.34 [0.33–0.38] | 1,628,502 [1,602,810–1,701,471] | 1,000 [1,000–1,000] | 8.20 [8.03–8.67] | 485 [467–571] |
+| ts | 6 | 20.86 [19.53–22.84] | 20.66 [19.34–22.41] | 20.45 [19.15–22.16] | 0.15 [0.14–0.20] | 489,044 [451,361–522,330] | 1,000 [1,000–1,000] | 20.91 [19.58–22.64] | 168 [167–169] |
+| postgres | 6 | 17.97 [17.24–18.31] | 17.54 [16.89–17.93] | 15.02 [14.45–15.48] | n/a | n/a | 1,000 [1,000–1,000] | n/a | n/a |
+
+Validation: all runs matched the SQL reference (rows_in=10001000, dropped=1000, kept=10000000, mart_rows=57600).
+
+### Startup cost (noop task, SDK languages only)
+
+| lang | n | noop e2e (s) | process age at handler start (s) | noop peak RSS (MB) |
+|---|---|---|---|---|
+| python | 12 | 0.23 [0.22–0.26] | 0.15 [0.13–0.17] | 171 [171–181] |
+| go | 12 | 0.17 [0.07–0.33] | 0.09 [0.03–0.13] | 13 [13–14] |
+| java | 12 | 0.64 [0.48–0.84] | 0.54 [0.44–0.66] | 90 [87–98] |
+| ts | 12 | 0.26 [0.18–0.42] | 0.23 [0.16–0.28] | 71 [71–72] |
+
+done=0

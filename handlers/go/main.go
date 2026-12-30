@@ -19,6 +19,8 @@ func main() {
 		airflow.TaskHandler("ingest_bench", "noop_go", Noop),
 		airflow.TaskHandler("ingest_bench_s3", "ingest_s3_go", IngestS3),
 		airflow.TaskHandler("ingest_bench_s3", "noop_go", Noop),
+		airflow.TaskHandler("transform_bench", "transform_go", Transform),
+		airflow.TaskHandler("transform_bench", "noop_go", Noop),
 	)
 	if err := bundle.Serve(); err != nil {
 		log.Fatal(err)

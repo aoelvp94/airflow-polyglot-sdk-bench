@@ -30,3 +30,22 @@ CREATE TABLE IF NOT EXISTS raw.bench_python (LIKE raw.orders_template);
 CREATE TABLE IF NOT EXISTS raw.bench_go (LIKE raw.orders_template);
 CREATE TABLE IF NOT EXISTS raw.bench_java (LIKE raw.orders_template);
 CREATE TABLE IF NOT EXISTS raw.bench_ts (LIKE raw.orders_template);
+
+-- Mart shape for the transform benchmark (fct_orders_daily grain).
+-- Languages write analytics.bench_mart_<lang>; the dbt reference writes bench_mart_ref.
+CREATE TABLE IF NOT EXISTS analytics.bench_mart_template (
+    batch_id    text           NOT NULL,
+    order_date  date           NOT NULL,
+    country     text           NOT NULL,
+    status      text           NOT NULL,
+    currency    text           NOT NULL,
+    order_count bigint         NOT NULL,
+    revenue     numeric(14, 2) NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS analytics.bench_mart_python   (LIKE analytics.bench_mart_template);
+CREATE TABLE IF NOT EXISTS analytics.bench_mart_go       (LIKE analytics.bench_mart_template);
+CREATE TABLE IF NOT EXISTS analytics.bench_mart_java     (LIKE analytics.bench_mart_template);
+CREATE TABLE IF NOT EXISTS analytics.bench_mart_ts       (LIKE analytics.bench_mart_template);
+CREATE TABLE IF NOT EXISTS analytics.bench_mart_postgres (LIKE analytics.bench_mart_template);
+CREATE TABLE IF NOT EXISTS analytics.bench_mart_ref      (LIKE analytics.bench_mart_template);
