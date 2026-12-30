@@ -419,35 +419,63 @@ def verify_against_summary(sink_groups: list[tuple[str, dict]]) -> None:
                 )
 
 
-TRANSFORM_LANGS = ["python", "go", "java", "ts"]  # SDK only; dbt plotted apart
+TRANSFORM_LANGS = ["python", "go", "java", "ts"]  # SDK only; postgres plotted apart
 TRANSFORM_PATH = Path("results/transform/bench_raw.jsonl")
+
+
+def _bars_with_errors(ax, data: dict[str, tuple[float, float, float]], *, ylabel: str, title: str, fmt: str) -> None:
+    x = list(range(len(TRANSFORM_LANGS)))
+    meds = [data[l][0] for l in TRANSFORM_LANGS]
+    yerr_lo = [data[l][0] - data[l][1] for l in TRANSFORM_LANGS]
+    yerr_hi = [data[l][2] - data[l][0] for l in TRANSFORM_LANGS]
+    bars = ax.bar(
+        x,
+        meds,
+        color=[LANG_COLORS[l] for l in TRANSFORM_LANGS],
+        width=0.72,
+        edgecolor="#FFFFFF",
+        linewidth=0.5,
+        zorder=3,
+    )
+    ax.errorbar(
+        x,
+        meds,
+        yerr=[yerr_lo, yerr_hi],
+        fmt="none",
+        ecolor="#57606A",
+        elinewidth=1.2,
+        capsize=4,
+        capthick=1.2,
+        zorder=4,
+    )
+    ax.set_xticks(x)
+    ax.set_xticklabels([LANG_LABELS[l] for l in TRANSFORM_LANGS])
+    ax.set_title(title, fontsize=10, color="#24292F", pad=8)
+    ax.set_ylabel(ylabel, fontsize=9, color="#24292F")
+    top = max(data[l][2] for l in TRANSFORM_LANGS)
+    ax.set_ylim(0, top * 1.22)
+    style_axes(ax)
+    annotate_bars(ax, bars, fmt)
 
 
 def plot_transform(out: Path, groups: dict[tuple[str, str], list[dict]]) -> None:
     """Two rows × two sizes: transform-phase seconds, and task e2e (SDK langs)."""
-    fig, axes = plt.subplots(
-        2,
-        2,
-        figsize=(8.5, 5.6),
-        layout="constrained",
-        facecolor="#FFFFFF",
-    )
+    fig, axes = plt.subplots(2, 2, figsize=(10.5, 7.2), facecolor="#FFFFFF")
     fig.suptitle(
-        "Transform benchmark: parse/clean/aggregate to fct_orders_daily grain  ·  "
-        "median n=6, error bars min–max (warm-ups excluded)",
-        fontsize=10,
+        "Transform benchmark: parse/clean/aggregate to fct_orders_daily grain",
+        fontsize=12,
         fontweight="bold",
         color="#24292F",
+        y=0.98,
     )
 
     size_tables = [
-        ("orders_1m_xform", "1M + 1k invalid"),
-        ("orders_10m_xform", "10M + 1k invalid"),
+        ("orders_1m_xform", "1M + 1k invalid (n=6)"),
+        ("orders_10m_xform", "10M + 1k invalid (n=3)"),
     ]
     for col, (table, label) in enumerate(size_tables):
-        # SDK languages only in the bar chart.
-        xform = {}
-        e2e = {}
+        xform: dict[str, tuple[float, float, float]] = {}
+        e2e: dict[str, tuple[float, float, float]] = {}
         for lang in TRANSFORM_LANGS:
             g = groups.get((table, lang))
             if not g:
@@ -456,37 +484,31 @@ def plot_transform(out: Path, groups: dict[tuple[str, str], list[dict]]) -> None
                 [(r.get("transform") or r["ingest"])["transform_elapsed_s"] for r in g]
             )
             e2e[lang] = median_minmax([r["ingest_queued_to_end_s"] for r in g])
-        plot_language_bars(
+        axes[0][col].set_facecolor("#FFFFFF")
+        axes[1][col].set_facecolor("#FFFFFF")
+        _bars_with_errors(
             axes[0][col],
             xform,
             ylabel="Transform (s)",
             title=f"Transform phase · {label}",
             fmt="{:.2f}",
-            headroom=1.16,
         )
-        plot_language_bars(
+        _bars_with_errors(
             axes[1][col],
             e2e,
             ylabel="Task e2e (s)",
             title=f"Task e2e · {label}",
             fmt="{:.2f}",
-            headroom=1.14,
         )
 
-        # Annotate Postgres SQL reference median as a dashed horizontal line.
         pg_g = groups.get((table, "postgres"))
         if pg_g:
             pg_med = statistics.median(
                 [(r.get("transform") or r["ingest"])["transform_elapsed_s"] for r in pg_g]
             )
             axes[0][col].axhline(
-                pg_med,
-                color="#57606A",
-                linestyle="--",
-                linewidth=1.2,
-                zorder=4,
+                pg_med, color="#57606A", linestyle="--", linewidth=1.2, zorder=4
             )
-            # Corner label (not on the line) so it cannot collide with bar value labels.
             axes[0][col].text(
                 0.98,
                 0.98,
@@ -498,7 +520,30 @@ def plot_transform(out: Path, groups: dict[tuple[str, str], list[dict]]) -> None
                 color="#57606A",
             )
 
-    _finish_figure(fig, out)
+    legend = [
+        Patch(facecolor=LANG_COLORS[l], edgecolor="none", label=LANG_LABELS[l])
+        for l in TRANSFORM_LANGS
+    ]
+    fig.legend(
+        handles=legend,
+        loc="lower center",
+        ncol=4,
+        frameon=False,
+        fontsize=9,
+        bbox_to_anchor=(0.5, 0.01),
+    )
+    fig.text(
+        0.5,
+        0.045,
+        "Error bars: min–max (warm-ups excluded). Dashed line: Postgres SQL reference (not an SDK language).",
+        ha="center",
+        fontsize=8,
+        color="#57606A",
+    )
+    fig.tight_layout(rect=(0.02, 0.08, 0.98, 0.94))
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out, dpi=160, facecolor=fig.get_facecolor(), edgecolor="none")
+    plt.close(fig)
 
 
 def main() -> None:

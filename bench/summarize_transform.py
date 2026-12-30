@@ -80,7 +80,7 @@ def main(path: str) -> None:
         if vals and all(v and v.get("validated") for v in vals):
             sample = next(v for v in vals if v)
             print(
-                f"Validation: all runs matched the SQL/dbt reference "
+                f"Validation: all runs matched the SQL reference "
                 f"(rows_in={sample['rows_in']}, dropped={sample['rows_dropped']}, "
                 f"kept={sample['rows_kept']}, mart_rows={sample['mart_rows']}).\n"
             )

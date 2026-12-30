@@ -40,6 +40,22 @@ mostly a tie, so the pick also weighs CPU, memory and startup (Go at 1M, Java at
 RustFS sink gzip dominates, and TypeScript is fastest at both sizes. Regenerate the charts with
 `just charts` (needs host `matplotlib`; not installed in the Docker image).
 
+### Transform benchmark (native mart)
+
+A separate Dag, `transform_bench`, streams each source row through parse → clean →
+drop-invalid → aggregate to the `fct_orders_daily` grain (integer cents; no
+dataframes). Source tables `*_xform` add 1000 deterministic invalid rows; every
+successful run matched the Postgres SQL reference exactly (`rows_dropped=1000`).
+This does not change the ingestion `auto` mapping. Details in
+[BENCHMARK.md](BENCHMARK.md#transform-benchmark-native-fct_orders_daily).
+
+| size | n | python | go | java | ts | postgres SQL |
+|---|---|---|---|---|---|---|
+| 1M transform (s) | 6 | 10.58 | **4.38** | 4.71 | 10.36 | 9.45 |
+| 10M transform (s) | 3 | 104.98 | 39.32 | **33.20** | 75.02 | 50.90 |
+
+![Transform-phase and task e2e times for the native mart benchmark](docs/images/transform_phase_by_size.png)
+
 ## Architecture
 
 ```mermaid

@@ -1,15 +1,20 @@
-# Ingestion benchmark: Python vs Go vs Java vs TypeScript task SDKs
+# Ingestion and transform benchmarks: Python vs Go vs Java vs TypeScript task SDKs
 
-Two sinks, each measured with n=6 per language and dataset size:
+Two **ingestion** sinks, each measured with n=6 per language and dataset size:
 
 - **Sink 1, Postgres → Postgres** (`COPY`→`COPY`): Postgres sets the pace. **1M → Go,
   10M → Java** (least CPU). This is the `auto` default of `orders_elt_pipeline`.
 - **Sink 2, Postgres → RustFS** (gzip + S3 multipart): compression sets the pace. **1M → TypeScript,
   10M → TypeScript** (lowest time and CPU; Go uses the least memory). [Jump to Sink 2](#sink-2-postgres--rustfs-s3).
 
-Every figure here comes from runs in this repo. The raw data is
-[results/bench_raw.jsonl](results/bench_raw.jsonl) (one JSON line per Dag run), and the tables
-below are generated from it by [bench/summarize.py](bench/summarize.py).
+Plus a separate **transform** benchmark that runs the same keep-filter +
+`fct_orders_daily` aggregate natively in each language (and as Postgres SQL):
+[Jump to transform](#transform-benchmark-native-fct_orders_daily). That scenario
+does **not** change the `auto` ingestion mapping above.
+
+Every figure here comes from runs in this repo. Ingestion raw data is
+[results/bench_raw.jsonl](results/bench_raw.jsonl); transform raw data is
+[results/transform/bench_raw.jsonl](results/transform/bench_raw.jsonl).
 
 ## What was measured
 
@@ -384,6 +389,96 @@ re-parses a Dag file that imports Cosmos. That's a cost the stub languages don't
   [results/airflow-3.4.0/smoke.jsonl](results/airflow-3.4.0/smoke.jsonl), [results/airflow-3.4.0/smoke2.jsonl](results/airflow-3.4.0/smoke2.jsonl),
   not used in the tables).
 - Postgres server CPU is not in the CPU column. It is the same work for every language.
+
+## Transform benchmark: native fct_orders_daily
+
+The ingestion per-row step is intentionally trivial, so those results mostly
+measure Postgres (or gzip). This scenario asks each language to do real work:
+stream `COPY` text, parse and type each row, clean it, drop invalids, and
+aggregate to the grain of `fct_orders_daily` with **integer cents** (exact).
+
+**Source data.** Separate tables `src.orders_{1m,10m}_xform` — a copy of the
+clean seed plus **1000 deterministic invalid rows** (bad status, amount ≤ 0,
+non-alpha currency, empty country). Existing `src.orders_*` and the ingestion
+benchmarks are unchanged. `just seed-transform` builds the xform tables.
+
+**Keep-filter** (identical in the four handlers and in
+`dbt/orders/models/transform_bench/`):
+
+- exactly 8 tab-separated fields;
+- `order_id` / `customer_id` positive integers;
+- `order_ts` starts with `YYYY-MM-DD`;
+- `status` ∈ {placed, paid, shipped, delivered, returned, cancelled};
+- `amount` is `numeric(12,2)` text with scale 2 and `amount_cents > 0`;
+- `upper(trim(currency))` is three letters;
+- `country` non-empty and not `\N`.
+
+**How it runs.** Dag [`transform_bench`](dags/transform_bench.py):
+`noop_<lang>` → `transform_<lang>` → `validate` → `record` → `cleanup`.
+Handlers stream `COPY … TO STDOUT` into an in-memory aggregate (no full-buffer
+of source rows), then `COPY` the mart. Phases: **transform** (stream + parse +
+aggregate; read is fused) and **write**. `validate` rebuilds
+`analytics.bench_mart_ref` with the same SQL the dbt models define and checks
+an exact set match plus matching `rows_dropped`.
+
+**Postgres SQL reference.** `lang=postgres` runs that SQL in the warehouse via
+psycopg (not `dbt run`). It is timed and plotted as a dashed reference line —
+a different kind of execution, not an SDK comparison.
+
+**Sample size.** 1M: n=6 per language. 10M: n=3 (documented; 10M Python is
+~2 minutes per run). Warm-ups excluded. One postgres 10M Dag run failed after a
+successful transform when `validate` hit a heartbeat/auth flake; it was
+replaced with an extra successful run so postgres also has n=3 at 10M. Raw:
+[results/transform/bench_raw.jsonl](results/transform/bench_raw.jsonl).
+
+**Hardware** (2026-12-30): Linux x86_64, Intel Xeon, 4 CPUs, 15 GiB RAM,
+kernel 6.12.120, Docker Engine 29.10.2. Airflow 3.4.1 in compose
+(LocalExecutor); tasks in the scheduler container; Postgres 17 warehouse
+(`shared_buffers=1GB`).
+
+**Commands:**
+
+```bash
+just up
+just seed-transform
+REPEATS=6 XFORM_TABLES=orders_1m_xform just bench-transform
+REPEATS=3 XFORM_TABLES=orders_10m_xform just bench-transform
+```
+
+### Transform results
+
+Each cell is median [min–max]. Bold = lowest transform-phase time among the
+four SDK languages.
+
+| size | metric | python | go | java | ts | postgres SQL |
+|---|---|---|---|---|---|---|
+| 1M (n=6) | transform (s) | 10.58 | **4.38** | 4.71 | 10.36 | 9.45 |
+| 1M (n=6) | task e2e (s) | 13.32 | **5.96** | 11.20 | 12.04 | 11.20 |
+| 1M (n=6) | CPU (s) | 8.24 | **3.08** | 6.93 | 7.06 | 0.03 |
+| 1M (n=6) | peak RSS (MB) | 198 | **42** | 473 | 152 | 180 |
+| 10M (n=3) | transform (s) | 104.98 | 39.32 | **33.20** | 75.02 | 50.90 |
+| 10M (n=3) | task e2e (s) | 107.62 | 41.04 | **39.03** | 76.41 | 52.32 |
+| 10M (n=3) | CPU (s) | 78.99 | 26.74 | **24.21** | 57.39 | 0.05 |
+| 10M (n=3) | peak RSS (MB) | 210 | **43** | 888 | 170 | 185 |
+
+Validation: every successful SDK and postgres run matched the SQL reference
+exactly (`rows_dropped=1000`; 1M → 57,563 mart rows; 10M → 57,600 mart rows).
+
+**Reading the numbers.** At 1M, Go leads on transform time, CPU and memory.
+Java is close on transform time but pays JVM startup (task e2e) and higher RSS.
+TypeScript and Python are similar on transform wall (~10.5 s); Python’s RSS is
+dominated by the task-runner baseline. At 10M, Java’s transform phase is
+fastest (33.2 s) and uses the least CPU (24.2 s); Go is close (39.3 s) with
+~43 MB RSS. Postgres SQL sits between Go/Java and TypeScript on wall time;
+its near-zero client CPU is expected (work is in the database).
+
+**Caveats.** Transform wall includes waiting on Postgres `COPY OUT` (fused with
+parse). Mart cardinality is tiny vs source rows, so write time is small.
+Handlers are single-threaded stdlib (+ DB driver) only — no dataframes, no
+gzip. An earlier buffered implementation (full COPY into memory before parse)
+was abandoned after a 1M sanity check: it inflated RSS (Go ~400 MB, Java
+~760 MB) without buying transform speed; streamed numbers above replace it
+([results/transform/buffered-v1/](results/transform/buffered-v1/)).
 
 ## Raw numbers, Sink 1: Postgres → Postgres (every run)
 
