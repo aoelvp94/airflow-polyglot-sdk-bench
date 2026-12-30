@@ -8,6 +8,7 @@ median with min–max ranges. Host-side only (matplotlib); not used in Docker.
 Outputs (under docs/images/ by default):
   task_e2e_by_sink.png   — median task e2e (s) per language, sink, and size
   cpu_rss_10m.png        — CPU in handler (s) and peak RSS (MB) at 10M rows
+  transform_phase_by_size.png — transform-phase + task e2e for the transform bench
 """
 
 from __future__ import annotations
@@ -418,6 +419,88 @@ def verify_against_summary(sink_groups: list[tuple[str, dict]]) -> None:
                 )
 
 
+TRANSFORM_LANGS = ["python", "go", "java", "ts"]  # SDK only; dbt plotted apart
+TRANSFORM_PATH = Path("results/transform/bench_raw.jsonl")
+
+
+def plot_transform(out: Path, groups: dict[tuple[str, str], list[dict]]) -> None:
+    """Two rows × two sizes: transform-phase seconds, and task e2e (SDK langs)."""
+    fig, axes = plt.subplots(
+        2,
+        2,
+        figsize=(8.5, 5.6),
+        layout="constrained",
+        facecolor="#FFFFFF",
+    )
+    fig.suptitle(
+        "Transform benchmark: parse/clean/aggregate to fct_orders_daily grain  ·  "
+        "median n=6, error bars min–max (warm-ups excluded)",
+        fontsize=10,
+        fontweight="bold",
+        color="#24292F",
+    )
+
+    size_tables = [
+        ("orders_1m_xform", "1M + 1k invalid"),
+        ("orders_10m_xform", "10M + 1k invalid"),
+    ]
+    for col, (table, label) in enumerate(size_tables):
+        # SDK languages only in the bar chart.
+        xform = {}
+        e2e = {}
+        for lang in TRANSFORM_LANGS:
+            g = groups.get((table, lang))
+            if not g:
+                continue
+            xform[lang] = median_minmax(
+                [(r.get("transform") or r["ingest"])["transform_elapsed_s"] for r in g]
+            )
+            e2e[lang] = median_minmax([r["ingest_queued_to_end_s"] for r in g])
+        plot_language_bars(
+            axes[0][col],
+            xform,
+            ylabel="Transform (s)",
+            title=f"Transform phase · {label}",
+            fmt="{:.2f}",
+            headroom=1.16,
+        )
+        plot_language_bars(
+            axes[1][col],
+            e2e,
+            ylabel="Task e2e (s)",
+            title=f"Task e2e · {label}",
+            fmt="{:.2f}",
+            headroom=1.14,
+        )
+
+        # Annotate dbt/SQL reference median as a dashed horizontal line on transform panel.
+        dbt_g = groups.get((table, "dbt"))
+        if dbt_g:
+            dbt_med = statistics.median(
+                [(r.get("transform") or r["ingest"])["transform_elapsed_s"] for r in dbt_g]
+            )
+            axes[0][col].axhline(
+                dbt_med,
+                color="#57606A",
+                linestyle="--",
+                linewidth=1.2,
+                zorder=4,
+            )
+            # Corner label (not on the line) so it cannot collide with bar value labels.
+            axes[0][col].text(
+                0.98,
+                0.98,
+                f"dbt/SQL {dbt_med:.2f}s",
+                transform=axes[0][col].transAxes,
+                ha="right",
+                va="top",
+                fontsize=8,
+                color="#57606A",
+            )
+
+    _finish_figure(fig, out)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -443,6 +526,14 @@ def main() -> None:
     plot_cpu_rss_10m(cpu_path, sink_groups)
     print(f"Wrote {e2e_path}")
     print(f"Wrote {cpu_path}")
+
+    if TRANSFORM_PATH.exists():
+        xform_groups = group(load_ok(TRANSFORM_PATH))
+        xform_path = args.out_dir / "transform_phase_by_size.png"
+        plot_transform(xform_path, xform_groups)
+        print(f"Wrote {xform_path}")
+    else:
+        print(f"skip transform chart: {TRANSFORM_PATH} not found")
 
 
 if __name__ == "__main__":

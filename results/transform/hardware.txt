@@ -1,0 +1,7 @@
+date_utc: 2026-12-30T16:32:31Z
+uname: Linux cursor 6.12.120+ #1 SMP PREEMPT_DYNAMIC Tue Dec 29 02:34:56 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpus: 4
+cpu_model: Intel(R) Xeon(R) Processor
+mem_total: 15Gi
+docker: 29.10.2
+kernel: 6.12.120+

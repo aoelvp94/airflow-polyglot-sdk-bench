@@ -1,0 +1,24 @@
+version: 2
+models:
+  - name: stg_orders_clean
+    description: >
+      Filtered staging for the transform benchmark. Keep-filter matches the
+      four language handlers (accepted status, amount > 0, currency ^[A-Z]{3}$,
+      non-empty country).
+    columns:
+      - name: order_id
+        data_tests: [unique, not_null]
+      - name: status
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [placed, paid, shipped, delivered, returned, cancelled]
+      - name: amount
+        data_tests: [not_null]
+  - name: fct_orders_daily_clean
+    description: Daily grain matching fct_orders_daily; written as analytics.bench_mart_ref.
+    columns:
+      - name: order_count
+        data_tests: [not_null]
+      - name: revenue
+        data_tests: [not_null]
