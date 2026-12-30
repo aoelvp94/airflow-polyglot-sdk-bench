@@ -16,7 +16,23 @@ time is a tie. Go has the lowest startup and memory (15 MB). Java uses the least
 With MinIO as the sink, gzip dominates and every language is CPU-bound: TypeScript wins at 1M,
 and Go wins the 10M tie on memory (26 MB) and overhead.
 
-Everything runs locally in docker compose. Nothing is pushed or published.
+Everything runs locally with docker compose.
+
+### TL;DR
+
+Median task time (queued → end) over n=6 runs per language and size, Airflow 3.4.0:
+
+| sink | size | python | go | java | ts |
+|---|---|---|---|---|---|
+| Postgres → Postgres | 1M | 1.81 s | **1.78 s** | 2.09 s | 1.81 s |
+| Postgres → Postgres | 10M | 13.85 s | 12.95 s | **12.57 s** | 15.46 s |
+| Postgres → MinIO (gzip) | 1M | 4.67 s | 4.42 s | 6.41 s | **3.63 s** |
+| Postgres → MinIO (gzip) | 10M | 46.53 s | **41.98 s** | 43.40 s | 38.29 s |
+
+Bold marks the pick per row in [BENCHMARK.md](BENCHMARK.md). On the Postgres sink wall time is
+mostly a tie, so the pick also weighs CPU, memory and startup (Go at 1M, Java at 10M). On the
+MinIO sink gzip dominates, and TypeScript is fastest at both sizes, with Go picked at 10M on
+memory and overhead.
 
 ## Architecture
 
