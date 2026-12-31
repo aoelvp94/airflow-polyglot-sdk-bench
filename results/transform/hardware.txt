@@ -1,5 +1,5 @@
 date_utc: 2026-12-30
-uname: Linux grok-bot-vm-162276105 6.12.115+ #1 SMP PREEMPT_DYNAMIC Thu Dec  3 10:58:39 UTC 2026 x86_64 GNU/Linux
+uname: Linux bench-host 6.12.115+ #1 SMP PREEMPT_DYNAMIC Thu Dec  3 10:58:39 UTC 2026 x86_64 GNU/Linux
 cpus: 8
 cpu_model: Intel(R) Xeon(R) Processor
 mem_total: 15Gi
