@@ -16,7 +16,14 @@ time is a tie. Go has the lowest startup and memory (17 MB). Java uses the least
 With RustFS as the sink, gzip dominates and every language is CPU-bound: TypeScript is fastest
 at both 1M and 10M, while Go uses the least memory (30 MB at 10M).
 
+A separate **transform benchmark** (`transform_bench`) runs the same keep-filter +
+`fct_orders_daily` aggregate natively in each language and against Postgres SQL —
+see [Transform benchmark](#transform-benchmark-native-mart) below and
+[BENCHMARK.md](BENCHMARK.md#transform-benchmark-native-fct_orders_daily).
+
 Everything runs locally with docker compose.
+**Quickstart:** [How to run](#how-to-run) — `just up`, `just seed`, then
+`TABLE=orders_1m just run`.
 
 ![orders_elt_pipeline Graph view in the Airflow UI after a successful run (auto, orders_10m, Java ingestion)](docs/images/orders_elt_pipeline_graph.png)
 
@@ -218,7 +225,7 @@ The UI is at http://localhost:18080. The simple auth manager runs with
 
 ## Known constraints
 
-These were given up front and the code respects them:
+Design constraints the handlers and Dag wiring follow:
 
 - **A `@task.stub` can only take an upstream's whole return value.** Indexing an output by a
   custom XCom key (`multiple_outputs=True` + `cfg["key"]`) fails Dag serialization. So
